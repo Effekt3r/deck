@@ -4,6 +4,36 @@ Each version's section becomes the notes of its GitHub release
 (`.github/workflows/release.yml`), so write it for the people installing Deck.
 Headings are `## <version> — <date>`, with the version as in `package.json`.
 
+## 0.6.0 — 2026-11-30
+
+See which tab's Claude needs you, start your emulators and simulators from Deck, and see your
+iPhone.
+
+- **Claude's status on every tab:** a tab where Claude runs shows what it's doing, in the
+  background too: a violet ring while it works, an amber dot and edge when it needs you (a
+  question, or a permission to give), and a green ✓ and edge when it finished while you looked
+  elsewhere. Background tabs' titles keep up as well. With Deck behind other windows, the Dock's
+  badge counts the tabs that need you, and the Dock icon bounces once when that count goes up (the
+  taskbar button flashes on Windows). Deck reads this from Claude Code's own files on your Mac;
+  nothing goes over the network.
+- **Reorder tabs** by dragging them, or with **Window → Move Tab Left/Right**
+  (Ctrl+Shift+PageUp/PageDown on Windows).
+- **Start and stop emulators and simulators:** the device panel's ▾ menu starts an emulator (an AVD
+  made in Android Studio's Device Manager) or boots a shut-down simulator, and stops the one shown.
+  The panel says "Starting …" until it's up, then shows its screen. An emulator opens in its own
+  window and keeps running after Deck quits; a simulator boots without opening Simulator.app. After
+  a Stop, the tab keeps a **Start** button; in any other tab, **View → Device Panel** (⌘⇧D) brings
+  up the panel to start one from. A start that fails says why, with **Try again**.
+- **iPhones** (macOS, view only): in an iOS app's tabs, an iPhone on a cable shows live in the
+  device panel, with the camera button for Claude's prompt. It needs to be unlocked and to trust
+  this Mac; the first time, macOS asks to let Deck use the camera, which is how Deck shows an
+  iPhone's screen. This is new and hasn't been tried on a real iPhone yet.
+- **Windows:** the new features are untested there. Simulators and iPhones are macOS only.
+
+**Updating from 0.5.0:** quit Deck (your tabs close), open the new `.dmg` and drag Deck to
+Applications, replacing the old one. Windows: the installer is still unsigned; choose
+**More info → Run anyway**.
+
 ## 0.5.0 — 2026-11-11
 
 See Claude's images, and your iOS app on a simulator.
