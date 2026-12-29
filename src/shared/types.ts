@@ -464,7 +464,8 @@ export interface DeckApi {
     setConfig(config: ProjectsConfig): Promise<ProjectsConfig>
     /** Sets only the command; the one it replaces goes to the top of the earlier commands. */
     setCommand(command: string): Promise<ProjectsConfig>
-    /** What a Claude tab types: the command, with `claude update; ` first once after Deck's default model changed. */
+    /** What a Claude tab types: the command, with `claude update; ` first while Deck's default model hasn't
+     *  replied on this machine (at most once per start). */
     claudeCommand(): Promise<string>
     togglePin(path: string): Promise<ProjectsConfig>
     /** Native context menu. Pin, reveal and copy are handled in main; open choices come back. */

@@ -1271,3 +1271,13 @@ Commit (`Docs: Claude Code updated for a new default model; the release step`).
 ### Task 11: Check in the app
 
 A dev build with its own userData whose `projects.json` holds the default command and no `claude-update.json`: `await window.deck.projects.claudeCommand()` over CDP returns `claude update; <default>`, then `<default>`; `claude-update.json` holds the model. No tab is opened with the update: it would update Claude Code on Franco's Mac.
+
+### After the review of part 2
+
+Recording the update when its text was handed out lost it for good when the tab never typed it or
+the update failed (offline; on Windows a second Claude holding `claude.exe`). Now `createClaudeUpdate`
+keeps it until a Claude panel sees the default model reply (`registerClaudeIpc`'s `onModel`), at most
+once per start, so the next start tries again. Also: `namesModel` takes quoted, `[1m]` and `;` forms;
+`isModel` takes dated snapshots; tests for two calls at once and the 0.6.0 release path; the release
+step's timing rule and the dev-build note in CLAUDE.md; TESTING 15c.
+

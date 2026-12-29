@@ -1,40 +1,68 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterAll, describe, expect, it } from 'vitest'
-import { claudeCommand, namesModel, readUpdatedFor, recordUpdatedFor } from './claude-update'
+import { afterAll, describe, expect, it, vi } from 'vitest'
+import { createClaudeUpdate, isModel, namesModel } from './claude-update'
 import { DEFAULT_COMMAND, DEFAULT_MODEL } from './config'
 
-const dir = mkdtempSync(join(tmpdir(), 'deck-claude-update-'))
-afterAll(() => rmSync(dir, { recursive: true, force: true }))
+const dirs: string[] = []
+const file = () => {
+  const dir = mkdtempSync(join(tmpdir(), 'deck-claude-update-'))
+  dirs.push(dir)
+  return join(dir, 'claude-update.json')
+}
+afterAll(() => dirs.forEach((dir) => rmSync(dir, { recursive: true, force: true })))
 
-describe('the Claude Code update', () => {
+const UPDATED = `claude update; ${DEFAULT_COMMAND}`
+
+describe('which commands and replies are the default model', () => {
   it("Deck's default command names its default model", () => {
     expect(namesModel(DEFAULT_COMMAND, DEFAULT_MODEL)).toBe(true)
   })
-  it('names a model only as a whole word', () => {
-    expect(namesModel('claude --model claude-opus-5-6', 'claude-opus-5-6')).toBe(true)
-    expect(namesModel('claude --model=claude-opus-5-6 -c', 'claude-opus-5-6')).toBe(true)
-    expect(namesModel('claude --model claude-opus-5-6-preview', 'claude-opus-5-6')).toBe(false)
-    expect(namesModel('claude --model xclaude-opus-5-6', 'claude-opus-5-6')).toBe(false)
-    expect(namesModel('claude --model claude-opus-5-5', 'claude-opus-5-6')).toBe(false)
+  it('names a model as a word, however the shell gets it', () => {
+    for (const command of ['claude --model claude-opus-5-6', 'claude --model=claude-opus-5-6 -c', 'claude --model "claude-opus-5-6"',
+      "claude --model='claude-opus-5-6'", 'claude --model claude-opus-5-6[1m]', 'claude --model claude-opus-5-6; echo x']) {
+      expect(namesModel(command, 'claude-opus-5-6')).toBe(true)
+    }
+    for (const command of ['claude --model claude-opus-5-6-preview', 'claude --model xclaude-opus-5-6', 'claude --model claude-opus-5-5']) {
+      expect(namesModel(command, 'claude-opus-5-6')).toBe(false)
+    }
   })
-  it('puts the update first for the default model until it was done', () => {
-    expect(claudeCommand(DEFAULT_COMMAND, null)).toEqual({ text: `claude update; ${DEFAULT_COMMAND}`, update: true })
-    expect(claudeCommand(DEFAULT_COMMAND, 'claude-opus-5-5')).toEqual({ text: `claude update; ${DEFAULT_COMMAND}`, update: true })
-    expect(claudeCommand(DEFAULT_COMMAND, DEFAULT_MODEL)).toEqual({ text: DEFAULT_COMMAND, update: false })
+  it("takes a dated snapshot for the model, and nothing else", () => {
+    expect(isModel('claude-opus-5-6', 'claude-opus-5-6')).toBe(true)
+    expect(isModel('claude-opus-5-6-20261221', 'claude-opus-5-6')).toBe(true)
+    for (const other of ['', '<synthetic>', 'claude-opus-5-5', 'claude-opus-5-6-preview']) expect(isModel(other, 'claude-opus-5-6')).toBe(false)
   })
-  it('leaves another model, or none, alone', () => {
-    expect(claudeCommand('claude --model claude-opus-5-5', null).update).toBe(false)
-    expect(claudeCommand('claude', null)).toEqual({ text: 'claude', update: false })
+})
+
+describe('the Claude Code update', () => {
+  it('goes first once per start, and only for the default model', async () => {
+    const update = createClaudeUpdate(file())
+    expect(await update.command('claude --model claude-opus-5-5')).toBe('claude --model claude-opus-5-5')
+    expect(await update.command('claude')).toBe('claude')
+    expect(await update.command(DEFAULT_COMMAND)).toBe(UPDATED)
+    expect(await update.command(DEFAULT_COMMAND)).toBe(DEFAULT_COMMAND) // not twice in one run
   })
-  it('reads a missing or broken record as not updated, and records', async () => {
-    const f = join(dir, 'claude-update.json')
-    expect(await readUpdatedFor(f)).toBeNull()
+  it('stops once the default model has replied, for good', async () => {
+    const f = file()
+    const update = createClaudeUpdate(f)
+    expect(await update.command(DEFAULT_COMMAND)).toBe(UPDATED)
+    update.replied('claude-opus-5-5') // another model confirms nothing
+    update.replied('<synthetic>')
+    update.replied(`${DEFAULT_MODEL}-20261221`)
+    await vi.waitFor(() => expect(JSON.parse(readFileSync(f, 'utf8'))).toMatchObject({ confirmed: DEFAULT_MODEL }))
+    expect(await createClaudeUpdate(f).command(DEFAULT_COMMAND)).toBe(DEFAULT_COMMAND) // the next start
+  })
+  it('updates again at the next start when the model never replied', async () => {
+    const f = file()
+    expect(await createClaudeUpdate(f).command(DEFAULT_COMMAND)).toBe(UPDATED)
+    expect(await createClaudeUpdate(f).command(DEFAULT_COMMAND)).toBe(UPDATED)
+  })
+  it('counts a broken or older record as unconfirmed', async () => {
+    const f = file()
     writeFileSync(f, '{ nope')
-    expect(await readUpdatedFor(f)).toBeNull()
-    await recordUpdatedFor(f, DEFAULT_MODEL)
-    expect(await readUpdatedFor(f)).toBe(DEFAULT_MODEL)
-    expect(JSON.parse(readFileSync(f, 'utf8'))).toMatchObject({ model: DEFAULT_MODEL })
+    expect(await createClaudeUpdate(f).command(DEFAULT_COMMAND)).toBe(UPDATED)
+    writeFileSync(f, JSON.stringify({ confirmed: 'claude-opus-5-5' }))
+    expect(await createClaudeUpdate(f).command(DEFAULT_COMMAND)).toBe(UPDATED)
   })
 })

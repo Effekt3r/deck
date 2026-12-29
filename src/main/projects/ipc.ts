@@ -1,8 +1,8 @@
 import { BrowserWindow, Menu, clipboard, ipcMain, shell } from 'electron'
 import { IPC } from '@shared/channels'
 import type { ProjectAction } from '@shared/types'
-import { claudeCommand, readUpdatedFor, recordUpdatedFor } from './claude-update'
-import { DEFAULT_MODEL, isCommand, isPinned, loadConfig, normalizeConfig, saveConfig, togglePinned, withHistory } from './config'
+import type { ClaudeUpdate } from './claude-update'
+import { isCommand, isPinned, loadConfig, normalizeConfig, saveConfig, togglePinned, withHistory } from './config'
 import { scanProjects } from './scan'
 import { projectStatus } from './status'
 
@@ -18,8 +18,8 @@ function commandArg(c: unknown): string {
   return c
 }
 
-export function registerProjectsIpc(deps: { configFile: string; updateFile: string; home: string; importFrom: string }): void {
-  const { configFile, updateFile, home, importFrom } = deps
+export function registerProjectsIpc(deps: { configFile: string; claudeUpdate: ClaudeUpdate; home: string; importFrom: string }): void {
+  const { configFile, claudeUpdate, home, importFrom } = deps
 
   // One config read or write at a time, so two quick pin toggles can't save over each other.
   let queue: Promise<unknown> = Promise.resolve()
@@ -51,15 +51,9 @@ export function registerProjectsIpc(deps: { configFile: string; updateFile: stri
       return saveConfig(configFile, withHistory(prev, { ...prev, command: next }))
     })
   })
-  // What a Claude tab types: `claude update; ` first, once per default model (claude-update.ts). A record
-  // that can't be written only means the next tab updates again.
-  ipcMain.handle(IPC.projectsClaudeCommand, () =>
-    serial(async () => {
-      const { text, update } = claudeCommand((await load()).command, await readUpdatedFor(updateFile))
-      if (update) await recordUpdatedFor(updateFile, DEFAULT_MODEL).catch((err) => console.warn('projects: claude-update.json', err))
-      return text
-    }),
-  )
+  // What a Claude tab types: `claude update; ` first while Deck's default model hasn't replied here, at
+  // most once per start (claude-update.ts). In the queue, so two quick double-clicks get one update.
+  ipcMain.handle(IPC.projectsClaudeCommand, () => serial(async () => claudeUpdate.command((await load()).command)))
   ipcMain.handle(IPC.projectsTogglePin, (_e, path: unknown) => togglePin(folderArg(path)))
 
   ipcMain.handle(IPC.projectsContextMenu, async (event, arg: unknown): Promise<ProjectAction | null> => {

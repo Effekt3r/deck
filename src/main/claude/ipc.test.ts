@@ -54,10 +54,12 @@ const lastPush = (wc: FakeContents) => wc.sent.at(-1)?.[2]
 const wait = { timeout: 4000, interval: 50 }
 
 let home = ''
+const models: string[] = []
 beforeAll(() => {
   home = makeClaudeHome()
   registerClaudeIpc({
     env: { CLAUDE_CONFIG_DIR: home },
+    onModel: (model) => models.push(model),
     saveImage: async (bytes, ext) => {
       if (open.saveFails) throw new Error('ENOSPC: no space left on device')
       open.saved.push({ bytes, ext })
@@ -87,6 +89,18 @@ describe('claude IPC', () => {
       expect(await invoke(wc, IPC.claudeFollow, folder, id)).toBeUndefined()
     }
     expect(lastPush(wc)).toBeUndefined() // nothing was switched
+    emit(wc, IPC.claudeUnsubscribe, folder)
+  })
+
+  it("tells which model replied, from the first snapshot and from a push", async () => {
+    const folder = makeFolder()
+    const log = sessionLog(home, folder).prompt('hi').reply('hello', { model: 'claude-opus-5-6' })
+    const wc = new FakeContents()
+    models.length = 0
+    await invoke(wc, IPC.claudeSubscribe, folder)
+    expect(models).toContain('claude-opus-5-6')
+    log.reply('again', { model: 'claude-sonnet-5' })
+    await vi.waitFor(() => expect(models).toContain('claude-sonnet-5'), wait)
     emit(wc, IPC.claudeUnsubscribe, folder)
   })
 

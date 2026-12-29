@@ -89,9 +89,18 @@ Added the same day, after Franco's "this should be a requirement for new release
 model then automatically run it". Claude Code on his Mac is 2.1.283, older than Opus 5.6, with its
 own updates off (`"autoUpdates": false` in `~/.claude.json`, an npm global install).
 
-- **When:** the first Claude tab whose command names Deck's default model runs `claude update`
-  first. That covers a double-click, Enter, or Open with Claude, and `--model claude-opus-5-6` or
-  `--model=claude-opus-5-6`. It happens once per default model on this machine.
+- **When:** a Claude tab whose command names Deck's default model runs `claude update` first. That
+  covers a double-click, Enter, or Open with Claude, and `--model claude-opus-5-6`, quoted, or with
+  `=`. It runs at most once per Deck start, and only until Deck has seen that model reply here.
+- **Until it works:** Deck's Claude panel reads each reply's model from Claude's session log. The
+  first reply from the default model shows the model works with this Claude Code, and Deck records
+  that in `claude-update.json` (userData). After that, no tab updates for that model. An update
+  that never ran or failed is tried again in the first such tab of the next Deck start:
+  - never ran: the tab was closed first, or Deck quit;
+  - failed: offline, or on Windows another Claude was holding `claude.exe`.
+- **Once per start:** a second Claude tab in the same run doesn't update as well, because two
+  updates at once could break each other (npm installing twice, or a locked `claude.exe` on
+  Windows).
 - **What you see:** the tab types `claude update; claude --effort max --model claude-opus-5-6
   --remote-control`. Claude Code checks for a newer version and installs it, then Claude starts.
   `claude update` does nothing when Claude Code is already current.
@@ -100,20 +109,29 @@ own updates off (`"autoUpdates": false` in `~/.claude.json`, an npm global insta
   it. Its output and any error show in the tab, where you're already looking.
 - **`;`, not `&&`:** Claude starts even when the update fails, say offline, or on a Homebrew install
   that updates with `brew`. Windows PowerShell 5.1 has no `&&`.
-- **Once:** Deck records the model in `claude-update.json` (userData) when it types the command. It
-  can't see whether the update worked, so a failed update isn't tried again. Run `claude update` by
-  hand then.
 - **Only the default model:** a command naming another model, or none, never updates Claude Code;
   the model is the user's choice there. A new install updates in its first Claude tab too, since its
   Claude Code can also be older than the default model.
-- **Releases:** `DEFAULT_COMMAND` is built from `DEFAULT_MODEL`. Bumping the model is a one-line
-  change, and it makes every Deck that uses the model update Claude Code once. CLAUDE.md's release
-  steps say so.
+- **Releases:** `DEFAULT_COMMAND` is built from `DEFAULT_MODEL`. Bumping the model is a one-line code
+  change; the docs that quote the default command change too. It makes every Deck that uses the
+  model update Claude Code until the model replies. Bump it only once npm's `latest` Claude Code
+  knows the model, or the updates install a version that doesn't. Each start's update is then
+  wasted until a later Claude Code knows the model. CLAUDE.md's release steps say so.
 - **Claude Code's own setting is left alone:** Deck doesn't turn its auto-updates on. It updates only
   when its default model changes.
 
 ### Considered
 
+- **For the update:**
+  - **Main running `claude update` itself:** a Deck started from Finder hasn't the shell's PATH, and
+    errors would be invisible.
+  - **Turning Claude Code's own auto-updates on:** it changes a setting Franco turned off, and updates
+    at times he didn't choose.
+  - **Recording the update when it's handed out or typed:** a lost or failed update would never be
+    tried again (the first review's finding).
+  - **Recording on the update's exit status:** it needs a marker in the typed line or in the shell
+    hooks, and Windows PowerShell 5.1 under its default policy runs without them.
+  - **A table of the oldest Claude Code per model:** there's no official source for those versions.
 - **A ▾ menu of earlier commands beside the chip, edited only in Settings:** it splits one thing
   over two places, and a flag can't be changed where you read it.
 - **Settings only, with suggestions in its Command field:** keeps the feature behind a dialog.
@@ -178,19 +196,25 @@ own updates off (`"autoUpdates": false` in `~/.claude.json`, an npm global insta
     rejects anything but a non-blank string. The field sends only the command, so a stale copy of
     the rest (the view refreshes once a minute) can't undo a pin made meanwhile.
   - **`projects:set-config`** (Settings) applies `withHistory` against the stored config too.
-  - **New `projects:claude-command`:** the text a Claude tab types. It goes through the same
-    queue, reads the config and `claude-update.json`, records the model when it adds the update,
-    and returns the text.
+  - **New `projects:claude-command`:** the text a Claude tab types, from the config's command,
+    through the same queue.
 - **`config.ts`, the update:** `DEFAULT_MODEL` is `claude-opus-5-6`, and `DEFAULT_COMMAND` is built
   from it.
-- **`claude-update.ts`** (new; pure, apart from its file):
-  - `claudeCommand(command, updatedFor)`: the text to type, and whether it updates. A command names
-    the default model when the id stands as a whole word, so `--model x` and `--model=x` count; a
-    longer id that only starts with it doesn't.
-  - `readUpdatedFor(file)`: a missing or broken file counts as not updated.
-  - `recordUpdatedFor(file, model)`: written beside the file, then renamed over it, like
-    `saveConfig`.
-- **`src/main/index.ts`:** passes `claude-update.json`'s path to `registerProjectsIpc`.
+- **`claude-update.ts`** (new):
+  - `namesModel(command, model)`: the id stands as a word, after a space, `=` or a quote, and before
+    the end, a space, a quote, `[`, `;`, `&`, `|` or `)`. A longer id that only starts with it
+    doesn't count.
+  - `isModel(replied, model)`: a reply's model is the model itself or a dated snapshot of it
+    (`-20261221`).
+  - `createClaudeUpdate(file)`:
+    - `command(text)`: the text to type. The update goes first while the default model hasn't
+      replied here (read from the file once) and none was handed out this run.
+    - `replied(model)`: records the default model's first reply. The file is written beside, then
+      renamed over; a failed write is logged and tried again at the next start.
+- **`src/main/claude/ipc.ts`:** an `onModel` option, called with each snapshot's model (the first one
+  and each push).
+- **`src/main/index.ts`:** makes the update with `claude-update.json`'s path, gives it to
+  `registerProjectsIpc`, and passes its `replied` as the Claude IPC's `onModel`.
 
 ### Shared and preload
 
@@ -250,12 +274,22 @@ own updates off (`"autoUpdates": false` in `~/.claude.json`, an npm global insta
 - **A command kept at the old default on purpose moves anyway:** it's at the top of the earlier
   commands, and stays once picked back.
 - **The Claude Code update:**
-  - a failed update isn't tried again for that model;
-  - a second Claude tab opened while the update runs starts the old Claude Code, or one half
-    replaced;
-  - a newer model typed by hand doesn't update Claude Code, since only Deck's default model does;
-  - an install `claude update` can't update (Homebrew, another package manager) prints how to do it
-    instead, and Claude still starts.
+  - Deck learns of replies only from the sessions its Claude panels follow. With the panel hidden, it
+    keeps updating once per start until it sees one.
+  - A second Claude tab opened while the update runs starts the Claude Code there was. On Windows
+    that can make the update fail, and it's tried again at the next start.
+  - A newer model typed by hand doesn't update Claude Code: only Deck's default model does.
+  - An install `claude update` can't update (Homebrew, another package manager) prints how to do it
+    instead, and Claude still starts. If the model then doesn't work, Deck prints that again at each
+    start.
+  - `claude update; claude …` lands in the shell's history. ↑ Enter runs the update again, which is
+    harmless.
+  - It runs whatever Claude Code's own opt-outs say (`autoUpdates: false`, `DISABLE_AUTOUPDATER`). It
+    also does what Claude Code's updater does: on an npm install it writes `installMethod` to
+    `~/.claude.json`, and it may remove a native installer's link. That's Franco's choice; a public
+    build may want an opt-out.
+  - A dev build started with a fresh `--user-data-dir` has no record, so its first Claude tab with
+    the default command updates the real Claude Code.
 - **Going back to 0.6.0:** its next save (a pin, Settings) writes only the four old fields, so the
   earlier commands and `defaultCommand` are lost. Back on this version, a 5-5 command picked back
   meanwhile moves to 5-6 again, with 5-5 at the top of the earlier commands.
@@ -286,14 +320,19 @@ own updates off (`"autoUpdates": false` in `~/.claude.json`, an npm global insta
   a control character (Settings too); the one-time move end to end (moved at first, picked back,
   stays); a pin writes a moved command.
 - **Unit, `claude-update.test.ts`:**
-  - the default model not yet updated: the update goes first;
-  - once recorded: the plain command;
-  - another model, or none: plain;
-  - the `--model=` form counts, and a longer id that only starts with the default's doesn't;
-  - a missing or broken file counts as not updated, and recording writes the file;
+  - `namesModel`: quoted, `=`, `[1m]` and `;` forms count, and a longer id doesn't;
+  - `isModel`: a dated snapshot counts;
+  - the update goes first, then not again in the same run;
+  - another model, or none, gets no update and doesn't use up the run's update;
+  - another model replying confirms nothing;
+  - the default model replying is recorded, and the next start types the plain command;
+  - with no reply, the next start updates again;
+  - a missing or broken file counts as unconfirmed;
   - `DEFAULT_COMMAND` names `DEFAULT_MODEL`.
-
-  Through IPC, the first call adds the update and records it, and the second doesn't.
+- **IPC:**
+  - two calls at once give exactly one update;
+  - a 0.6.0 file at the old default gives `claude update; <the new default>` in one call;
+  - the Claude IPC reports the model of the first snapshot and of a push.
 - **Unit, `commandWalk.test.ts`:** `↑`/`↓` and their ends, `↑` from the first entry back to the
   typed text, typing after a step, and what leaving saves (Enter, Esc, a pick, a blank field, the
   command itself, a field left as the edit found it).
@@ -311,8 +350,8 @@ own updates off (`"autoUpdates": false` in `~/.claude.json`, an npm global insta
   The command used there is harmless (`echo deck-check > <scratch file>`), so no Claude starts and
   no tokens are spent.
 - **The update, in the app:** a dev build answers `window.deck.projects.claudeCommand()` over CDP
-  with the update first, then plainly, and writes `claude-update.json`. No check opens a real tab
-  with the update, since that would update Claude Code on Franco's Mac. His first Claude tab after
-  installing the build does that.
+  with the update first, then plainly; after a restart, with the update again (no reply yet). No
+  check opens a real tab with the update, since that would update Claude Code on Franco's Mac. His
+  first Claude tab after installing the build does that.
 - **Windows:** `docs/TESTING.md` 15a–15c (15c: the first Claude tab runs `claude update`, in
   PowerShell too).
