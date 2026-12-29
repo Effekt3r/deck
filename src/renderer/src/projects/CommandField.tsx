@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
+import { errorText } from '../git/format'
 import { PencilIcon } from '../icons'
 import { edit, shownText, step, toSave, type Walk } from './commandWalk'
 
@@ -44,7 +45,7 @@ export function CommandField({ command, history, active, onSave, onDone }: Props
       () => setPending(null),
       (err: unknown) => {
         setPending(null)
-        setError(err instanceof Error ? err.message : String(err))
+        setError(errorText(err))
       },
     )
   }
