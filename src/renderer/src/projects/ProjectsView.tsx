@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent }
 import type { ProjectAction, ProjectItem, ProjectsConfig, ProjectStatus } from '@shared/types'
 import { SearchIcon, SettingsIcon } from '../icons'
 import type { TerminalTab } from '../tabs/tabs'
+import { CommandField } from './CommandField'
 import { ago, filterProjects, isInside, shortPath } from './filter'
 import { Settings } from './Settings'
 
@@ -51,6 +52,21 @@ export function ProjectsView({ active, openTabs, home, findRequest, onOpen }: Pr
       if (n === loads.current) setError(e instanceof Error ? e.message : String(e))
     }
   }, [])
+
+  const saveCommand = useCallback(async (command: string) => {
+    setConfig(await window.deck.projects.setCommand(command))
+    void refresh() // and drops a refresh that started before the save, which would show the old command
+  }, [refresh])
+
+  /** Settings opens on the config as main has it, after any command save still under way. */
+  const openSettings = async () => {
+    try {
+      setConfig(await window.deck.projects.getConfig())
+    } catch {
+      // the copy already shown will do
+    }
+    setEditing(true)
+  }
 
   // On mount, whenever the tab is shown, and every minute while it's visible.
   useEffect(() => {
@@ -148,9 +164,8 @@ export function ProjectsView({ active, openTabs, home, findRequest, onOpen }: Pr
             <h1>
               <span className="projects-home" aria-hidden="true">⌂</span> Projects
             </h1>
-            <p className="projects-command">
-              Double-click opens a tab and runs <code title={config?.command}>{config?.command ?? '…'}</code>
-            </p>
+            <CommandField command={config?.command ?? null} history={config?.commandHistory ?? []} active={active}
+              onSave={saveCommand} onDone={() => rootRef.current?.focus({ preventScroll: true })} />
           </div>
           <div className="projects-tools">
             <label className="filter">
@@ -162,7 +177,7 @@ export function ProjectsView({ active, openTabs, home, findRequest, onOpen }: Pr
                 }} />
               {!query && <kbd>/</kbd>}
             </label>
-            <button className="button" onClick={() => setEditing(true)} disabled={!config}>
+            <button className="button" onClick={() => void openSettings()} disabled={!config}>
               <SettingsIcon /> Settings
             </button>
           </div>

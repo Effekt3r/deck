@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { edit, shownText, step, toSave } from './commandField'
+import { edit, shownText, step, toSave } from './commandWalk'
 
 const history = ['claude --model a', 'claude --model b']
 const typed = edit('claude --mod')

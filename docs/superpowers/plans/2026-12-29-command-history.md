@@ -4,7 +4,7 @@
 
 **Goal:** The command under the Projects title becomes a text field you edit in place, with the commands it replaced listed under it while editing; `claude --effort max --model claude-opus-5-6 --remote-control` becomes the default, and a command still at the old default moves to it once.
 
-**Architecture:** Main owns the rules: `projects.json` gains `commandHistory` (newest first, 10 at most) and `defaultCommand` (the default the file was written with), `withHistory` keeps the replaced command on every save, and `followDefault` moves a command at an earlier default as the file is read. A new IPC call, `projects:set-command`, saves only the command. In the renderer a pure module (`commandField.ts`) holds the walk through the earlier commands, and `CommandField.tsx` is the field, its pencil and its panel, with every way out going through the input's blur.
+**Architecture:** Main owns the rules: `projects.json` gains `commandHistory` (newest first, 10 at most) and `defaultCommand` (the default the file was written with), `withHistory` keeps the replaced command on every save, and `followDefault` moves a command at an earlier default as the file is read. A new IPC call, `projects:set-command`, saves only the command. In the renderer a pure module (`commandWalk.ts`) holds the walk through the earlier commands, and `CommandField.tsx` is the field, its pencil and its panel, with every way out going through the input's blur.
 
 **Tech Stack:** Electron 45 (Chromium 156), React 19, TypeScript, Vitest (node environment; no DOM tests in this repo), plain CSS.
 
@@ -23,8 +23,8 @@
 | `src/main/projects/config.test.ts` | history and default tests; temp folders removed after the run |
 | `src/main/projects/ipc.ts` | `projects:set-command`; `projects:set-config` keeps the history |
 | `src/main/projects/ipc.test.ts` (new) | both calls against a temp `projects.json` |
-| `src/renderer/src/projects/commandField.ts` (new) | the walk: `edit`, `shownText`, `step`, `toSave` |
-| `src/renderer/src/projects/commandField.test.ts` (new) | its tests |
+| `src/renderer/src/projects/commandWalk.ts` (new) | the walk: `edit`, `shownText`, `step`, `toSave` |
+| `src/renderer/src/projects/commandWalk.test.ts` (new) | its tests |
 | `src/renderer/src/projects/CommandField.tsx` (new) | the field, pencil, panel and error line |
 | `src/renderer/src/projects/ProjectsView.tsx` | uses `CommandField`; Settings opens on a fresh read |
 | `src/renderer/src/projects/Settings.tsx` | the Earlier commands box; Command's hint |
@@ -438,19 +438,19 @@ EOF
 
 ---
 
-### Task 3: The walk through the earlier commands (`commandField.ts`)
+### Task 3: The walk through the earlier commands (`commandWalk.ts`)
 
 **Files:**
-- Create: `src/renderer/src/projects/commandField.ts`
-- Test: `src/renderer/src/projects/commandField.test.ts`
+- Create: `src/renderer/src/projects/commandWalk.ts`
+- Test: `src/renderer/src/projects/commandWalk.test.ts`
 
 - [ ] **Step 1: Write the failing test**
 
-Create `src/renderer/src/projects/commandField.test.ts`:
+Create `src/renderer/src/projects/commandWalk.test.ts`:
 
 ```ts
 import { describe, expect, it } from 'vitest'
-import { edit, shownText, step, toSave } from './commandField'
+import { edit, shownText, step, toSave } from './commandWalk'
 
 const history = ['claude --model a', 'claude --model b']
 const typed = edit('claude --mod')
@@ -486,12 +486,12 @@ describe('the command field', () => {
 
 - [ ] **Step 2: Run it to see it fail**
 
-Run: `npx vitest run src/renderer/src/projects/commandField.test.ts`
-Expected: FAIL: `./commandField` doesn't exist.
+Run: `npx vitest run src/renderer/src/projects/commandWalk.test.ts`
+Expected: FAIL: `./commandWalk` doesn't exist. (Not `commandField.ts`: beside `CommandField.tsx` it would differ only in case, and `./CommandField` would resolve to it on macOS' and Windows' case-insensitive disks.)
 
 - [ ] **Step 3: Implement**
 
-Create `src/renderer/src/projects/commandField.ts`:
+Create `src/renderer/src/projects/commandWalk.ts`:
 
 ```ts
 /** The command field's walk through the earlier commands, as in a shell's history. */
@@ -523,13 +523,13 @@ export function toSave(text: string, command: string): string | null {
 
 - [ ] **Step 4: Run it to see it pass**
 
-Run: `npx vitest run src/renderer/src/projects/commandField.test.ts`
+Run: `npx vitest run src/renderer/src/projects/commandWalk.test.ts`
 Expected: PASS (5 tests).
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add src/renderer/src/projects/commandField.ts src/renderer/src/projects/commandField.test.ts
+git add src/renderer/src/projects/commandWalk.ts src/renderer/src/projects/commandWalk.test.ts
 git -c user.email=franco@effektstudios.com commit -F - <<'EOF'
 Projects: the command field's walk through the earlier commands
 
@@ -562,7 +562,7 @@ export const PencilIcon = () => <Svg size={11}><path d="M10.5 3.5l2 2L6 12H4v-2z
 ```tsx
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import { PencilIcon } from '../icons'
-import { edit, shownText, step, toSave, type Walk } from './commandField'
+import { edit, shownText, step, toSave, type Walk } from './commandWalk'
 
 interface Props {
   /** The saved command; null until the config arrives. */

@@ -148,7 +148,7 @@ starts editing.
 
 ### Renderer (`src/renderer/src/projects/`)
 
-- **`commandField.ts`** (pure, tested): what the field shows for a step through the entries, the
+- **`commandWalk.ts`** (pure, tested): what the field shows for a step through the entries, the
   next step for `↑`/`↓` (with what was typed kept aside), and what a save sends (trimmed; nothing
   when blank or unchanged).
 - **`CommandField.tsx`:** the field, its pencil and its panel.
@@ -208,7 +208,7 @@ starts editing.
     - the prototype's file imported at the old default moves;
     - the renderer's input with the old default doesn't move.
   - **Saving:** writes `defaultCommand`. The existing tests are updated for the new fields.
-- **Unit, `commandField.test.ts`:** `↑`/`↓` and their ends, `↑` from the first entry back to the
+- **Unit, `commandWalk.test.ts`:** `↑`/`↓` and their ends, `↑` from the first entry back to the
   typed text, typing after a step, and what Enter saves.
 - **In the app**, a dev build with its own `--user-data-dir` and a `projects.json` at 0.6.0's
   default, never Franco's real one:
