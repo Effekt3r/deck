@@ -3,7 +3,10 @@ import { dirname, join, resolve } from 'node:path'
 import { hasControl } from '@shared/quote'
 import type { ProjectsConfig } from '@shared/types'
 
-export const DEFAULT_COMMAND = 'claude --effort max --model claude-opus-5-6 --remote-control'
+/** The model in Deck's default command. Bumping it is a release's one-line change, and every Deck whose
+ *  Claude command names it then runs `claude update` once in its next Claude tab (claude-update.ts). */
+export const DEFAULT_MODEL = 'claude-opus-5-6'
+export const DEFAULT_COMMAND = `claude --effort max --model ${DEFAULT_MODEL} --remote-control`
 /** The default before files recorded theirs (Deck 0.6.0 and earlier); the same since M1. */
 export const FIRST_DEFAULT_COMMAND = 'claude --effort max --model claude-opus-5-5 --remote-control'
 /** How many earlier commands are kept. */
