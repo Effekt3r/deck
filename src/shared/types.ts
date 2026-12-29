@@ -462,6 +462,8 @@ export interface DeckApi {
     status(paths: string[]): Promise<ProjectStatus[]>
     getConfig(): Promise<ProjectsConfig>
     setConfig(config: ProjectsConfig): Promise<ProjectsConfig>
+    /** Sets only the command; the one it replaces goes to the top of the earlier commands. */
+    setCommand(command: string): Promise<ProjectsConfig>
     togglePin(path: string): Promise<ProjectsConfig>
     /** Native context menu. Pin, reveal and copy are handled in main; open choices come back. */
     contextMenu(path: string): Promise<ProjectAction | null>

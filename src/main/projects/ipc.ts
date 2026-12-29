@@ -1,13 +1,18 @@
 import { BrowserWindow, Menu, clipboard, ipcMain, shell } from 'electron'
 import { IPC } from '@shared/channels'
 import type { ProjectAction } from '@shared/types'
-import { isPinned, loadConfig, normalizeConfig, saveConfig, togglePinned } from './config'
+import { isPinned, loadConfig, normalizeConfig, saveConfig, togglePinned, withHistory } from './config'
 import { scanProjects } from './scan'
 import { projectStatus } from './status'
 
 function folderArg(p: unknown): string {
   if (typeof p !== 'string' || !p) throw new TypeError('expected a folder path')
   return p
+}
+
+function commandArg(c: unknown): string {
+  if (typeof c !== 'string' || !c.trim()) throw new TypeError('expected a command')
+  return c
 }
 
 export function registerProjectsIpc(deps: { configFile: string; home: string; importFrom: string }): void {
@@ -28,9 +33,18 @@ export function registerProjectsIpc(deps: { configFile: string; home: string; im
     projectStatus(Array.isArray(paths) ? paths.filter((p): p is string => typeof p === 'string') : []),
   )
   ipcMain.handle(IPC.projectsGetConfig, () => serial(load))
+  // Both keep the command they replace at the top of the earlier commands.
   ipcMain.handle(IPC.projectsSetConfig, (_e, config: unknown) =>
-    serial(() => saveConfig(configFile, normalizeConfig(config))),
+    serial(async () => saveConfig(configFile, withHistory(await load(), normalizeConfig(config)))),
   )
+  // Only the command, so a stale copy of the rest in the renderer can't undo a pin made meanwhile.
+  ipcMain.handle(IPC.projectsSetCommand, (_e, command: unknown) => {
+    const next = commandArg(command)
+    return serial(async () => {
+      const prev = await load()
+      return saveConfig(configFile, withHistory(prev, { ...prev, command: next }))
+    })
+  })
   ipcMain.handle(IPC.projectsTogglePin, (_e, path: unknown) => togglePin(folderArg(path)))
 
   ipcMain.handle(IPC.projectsContextMenu, async (event, arg: unknown): Promise<ProjectAction | null> => {

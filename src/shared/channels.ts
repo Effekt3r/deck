@@ -11,6 +11,7 @@ export const IPC = {
   projectsStatus: 'projects:status',
   projectsGetConfig: 'projects:get-config',
   projectsSetConfig: 'projects:set-config',
+  projectsSetCommand: 'projects:set-command',
   projectsTogglePin: 'projects:toggle-pin',
   projectsContextMenu: 'projects:context-menu',
   gitSubscribe: 'git:subscribe',
