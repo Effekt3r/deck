@@ -237,7 +237,9 @@ own updates off (`"autoUpdates": false` in `~/.claude.json`, an npm global insta
   the earlier commands.
 - `CLAUDE.md`: the default in "What Deck is"; this feature under Current state; a line on
   `defaultCommand` under the things that aren't obvious.
-- `docs/TESTING.md`: 15a and 15b, for Windows.
+- `docs/TESTING.md`: 15a–15c, for Windows.
+- `CLAUDE.md`'s release steps: a new default model is a change to `DEFAULT_MODEL`, which makes Deck
+  update Claude Code once.
 - `CHANGELOG.md` gets its line with the next release, as usual.
 
 ## Known limits

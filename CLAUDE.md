@@ -90,7 +90,7 @@ default. Checked in a dev build with its own userData (2026-12-29); Windows to t
 | `src/main/index.ts` | lifecycle, single instance + `--open <folder>`, IPC wiring, the iPhone helper's path; `window.ts`, `menu.ts` (platform shortcuts → `MenuCommand`), `permissions.ts` (the page never gets the camera, the microphone or the screen) |
 | `src/main/shell/` | `shellLaunch()` (which shell/args/env, pure), zsh `ZDOTDIR` wrappers + `deck.zsh`, PowerShell `deck.ps1`, installed to userData |
 | `src/main/pty/` | node-pty sessions, output batching, startup command typed when the line editor is ready |
-| `src/main/projects/` | `projects.json` (userData: the command, earlier commands, the default it was written with), scan, `.git/HEAD` branch, dirty counts, native context menu |
+| `src/main/projects/` | `projects.json` (userData: the command, earlier commands, the default it was written with), `claude-update.json` (the default model Claude Code was last updated for), scan, `.git/HEAD` branch, dirty counts, native context menu |
 | `src/main/git/` | the git runner (the only way Deck runs git), header summary, merge target, graph log, commit details, watcher + poll probe, merge-target overrides, `git:*` subscriptions |
 | `src/main/claude/` | session-log locator, incremental tail (with each line's place), the parser (TS port of `claude_activity_pane.py`), status rules, sub-agent steps, `claude:*` subscriptions, images (`images.ts`: formats, sizes, ids, lookups; `pixels.ts`: thumbnails and full images read again from the log), the tabs' Claude status (`presence.ts`: presence files matched to tabs through `ps`; `presence-ipc.ts`) |
 | `src/main/clipboard/` | reads the clipboard (files, text, images; concealed copies skipped), decides what the card offers, saves pasted images for Claude |
@@ -117,6 +117,9 @@ Things that aren't obvious from the code:
   `app.hide()`), so a half-typed command never runs. A command (or earlier command) can't hold
   control characters: it's typed into the shell as it is, where a pasted tab would complete. A
   `projects.json` that doesn't parse is kept as `projects.json.broken` before a save replaces it.
+  The first Claude tab whose command names `DEFAULT_MODEL` types `claude update; ` first, once per
+  model (recorded in `claude-update.json` when the text is handed out, so a failed update isn't retried):
+  Claude Code's own updates were off on Franco's Mac (`"autoUpdates": false` in `~/.claude.json`).
 - node-pty 1.1.0 publishes its macOS `spawn-helper` without the execute bit;
   `scripts/postinstall.mjs` fixes it, or every spawn fails with `posix_spawnp failed`.
 - PowerShell loads the hook as `try { . 'deck.ps1' } catch {}`, not with
@@ -1266,7 +1269,10 @@ excludes every `build` folder.
    macOS and Windows for pull requests. **Releasing:** bump `version` in
    `package.json`, add its `CHANGELOG.md` section, merge, then
    `gh workflow run release.yml --ref main` (or push the tag `v<version>`), check
-   the draft and publish it. The build jobs only upload artifacts; the release
+   the draft and publish it. **A new default model:** change `DEFAULT_MODEL` in
+   `src/main/projects/config.ts`; every Deck whose Claude command names it then types
+   `claude update; ` before its next Claude tab's command, once (`claude-update.ts`), so the
+   model works without a manual update. The build jobs only upload artifacts; the release
    job makes the one draft (two builders publishing at once each made their own),
    creating the new draft before it deletes earlier ones. Don't merge changes to
    `.github/workflows/` while a release builds: the Actions token can't create a

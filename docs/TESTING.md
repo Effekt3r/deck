@@ -62,6 +62,10 @@ Install the latest draft or release from GitHub (`Deck-<version>-win-x64.exe`).
     there; Enter saves it. A click on an entry saves it too. Start typing, Alt+Tab to another app
     and back: still editing, nothing saved yet. Start typing, press Ctrl+Tab: the edit is saved as
     the next tab comes up.
+15c. On a PC where Deck hasn't updated Claude Code for its default model yet (no `claude-update.json` in
+    Deck's userData), double-click a repo: the tab types `claude update; claude …`, Claude Code updates
+    (or says it's current), then Claude starts. Double-click another: no update this time. In Windows
+    PowerShell 5.1 and pwsh 7.
 16. Give Claude a small task: the status goes working → running a tool → idle /
     waiting, and the feed shows the prompt, tool calls and reply as they happen.
 17. Ctrl+Shift+A hides and shows the panel; the ▾ next to the session title

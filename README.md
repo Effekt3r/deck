@@ -128,6 +128,8 @@ it in a new tab and run the command in `projects.json`
 (default `claude --effort max --model claude-opus-5-6 --remote-control`).
 In Deck, click the command under the title to change it; the commands it
 replaced are listed under it while you edit, a click away.
+When Deck's default model changes, the first Claude tab runs `claude update`
+first, so Claude Code knows the new model.
 
 ## Install
 
