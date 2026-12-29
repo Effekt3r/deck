@@ -1030,7 +1030,7 @@ Never Franco's real `projects.json`, and no Claude prompt (no tokens).
 - [ ] **Step 1: A dev build with its own userData, at 0.6.0's default**
 
 ```bash
-SCRATCH=/private/tmp/claude-501/-Users-francolandman-Development-deck/6a5e4241-fd9e-4cbb-b857-8a685b325d37/scratchpad
+SCRATCH="$(mktemp -d)"   # any scratch folder; never Deck's real userData
 mkdir -p "$SCRATCH/ud" && printf '%s\n' '{"command":"claude --effort max --model claude-opus-5-5 --remote-control","pinned":[],"scan":["~/Development"],"depth":2}' > "$SCRATCH/ud/projects.json"
 npx electron-vite dev --remoteDebuggingPort 9333 --inspect 9229 -- --user-data-dir="$SCRATCH/ud"
 ```
@@ -1057,3 +1057,19 @@ npx electron-vite dev --remoteDebuggingPort 9333 --inspect 9229 -- --user-data-d
 
 - `npm test && npm run typecheck && npm run build`, all green.
 - Code review (superpowers:requesting-code-review), fixes, then a pull request into `main`.
+
+## After the review
+
+A whole-branch review found no Critical or Important issues; these Minor ones were fixed:
+
+- **The walk** (`commandWalk.ts`) keeps the command and list the edit began with (`startWalk`), and
+  `toSave(walk, leave, command)` decides what leaving saves, tested: a field left as the edit found
+  it saves nothing, and a refresh mid-edit can't change the list. `CommandField` renders the walk's
+  list.
+- **Leaving:** `leaveWith` ends the edit itself when no blur comes, and `onFocus` resets the leave.
+- **Saves** clear only their own `pending`; **the panel** is no wider than the room right of the
+  field (`maxWidth` set at the edit's start); `aria-controls` only while the list shows.
+- **Main:** `isCommand` (no control characters, `hasControl` from `quote.ts`) for the command, the
+  history and both IPC calls; `saveConfig` keeps a file that doesn't parse as `projects.json.broken`.
+- **Tests:** IPC end to end for the one-time move and a pin; control characters; `.broken`.
+- **Errors** in Settings and the list go through `errorText`.

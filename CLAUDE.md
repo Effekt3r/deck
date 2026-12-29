@@ -114,7 +114,9 @@ Things that aren't obvious from the code:
   would move a command picked back from the history again at every start. Bumping the default is a
   one-line change to `DEFAULT_COMMAND`. The command field saves on blur, except a blur while
   `document.hasFocus()` is false (another app came to the front; checked 2026-12-29 with
-  `app.hide()`), so a half-typed command never runs.
+  `app.hide()`), so a half-typed command never runs. A command (or earlier command) can't hold
+  control characters: it's typed into the shell as it is, where a pasted tab would complete. A
+  `projects.json` that doesn't parse is kept as `projects.json.broken` before a save replaces it.
 - node-pty 1.1.0 publishes its macOS `spawn-helper` without the execute bit;
   `scripts/postinstall.mjs` fixes it, or every spawn fails with `posix_spawnp failed`.
 - PowerShell loads the hook as `try { . 'deck.ps1' } catch {}`, not with
@@ -1293,7 +1295,6 @@ Deferred from the M1 review (`3f9feb6` fixed the important ones):
   - Async `stat` in IPC.
   - Reload the window after a renderer crash.
 - **Projects:**
-  - An invalid `projects.json` is replaced by defaults on the next save (keep a backup).
   - The scan has no concurrency limit and refreshes can overlap.
   - Reftable repos show `.invalid` as the branch.
 - **Renderer:** route pty events from one listener; memoize `ProjectsView`. Decide
@@ -1325,7 +1326,8 @@ Deferred from the M1 review (`3f9feb6` fixed the important ones):
   - **Windows:** a repo path with non-ASCII characters may hit the PowerShell
     code-page issue above as "Not a git repository".
 - **Device panel follow-ups** (from the step 1 review):
-  - A `devices.json` that can't be parsed is replaced at the next pick, like `projects.json` above.
+  - A `devices.json` that can't be parsed is replaced at the next pick (`projects.json` keeps such a file as
+    `projects.json.broken`).
   - CI downloads scrcpy's server on every run; cache it keyed on `resources/scrcpy-server.json`.
     Node's `fetch` ignores `HTTPS_PROXY`, so behind a proxy the install-time download fails.
   - A dev build without the server retries for about 8 s before it says so; a missing server could

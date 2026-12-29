@@ -55,8 +55,12 @@ starts editing.
   leaves them if it was there. Saving the command it already was, or a blank field, changes
   nothing. In Settings a blank Command still
   means Deck's default.
-- **A failed save** (a disk error) puts the saved command back and shows "Couldn't save the
-  command: …" in red under the header line, until the next edit.
+- **A failed save** (a disk error, or a control character such as a pasted tab) puts the saved
+  command back and shows "Couldn't save the command: …" in red under the header line, until the
+  next edit.
+- **The list holds still:** the edit keeps the command and the earlier commands as they were when
+  it began, so the minute's refresh can't change them underfoot, and leaving an edit untouched
+  saves nothing even if the command changed meanwhile (a hand edit of `projects.json`).
 - **Settings opens with the config read again**, after any save still under way, so it never
   shows the command from before an edit.
 
@@ -121,6 +125,12 @@ starts editing.
   Settings). Until then each read moves the command the same way.
 - `defaultCommand` stays out of `ProjectsConfig`: the renderer never needs it. It lives only in
   the file and in `config.ts`.
+- **No control characters** in a command or an earlier command: Deck types the command into the
+  shell as it is, where a tab completes and a line break runs what follows (as `quotePath` refuses
+  them in paths). Main refuses one from the field or Settings with "a command can't hold control
+  characters, such as a tab", and drops such entries from a hand-edited file.
+- **A file that doesn't parse** is kept as `projects.json.broken` before a save replaces it, so a
+  hand edit with a typo isn't lost to the next click on the command (or a pin, or Settings).
 
 ### Main (`src/main/projects/`)
 
@@ -148,14 +158,19 @@ starts editing.
 
 ### Renderer (`src/renderer/src/projects/`)
 
-- **`commandWalk.ts`** (pure, tested): what the field shows for a step through the entries, the
-  next step for `↑`/`↓` (with what was typed kept aside), and what a save sends (trimmed; nothing
-  when blank or unchanged).
+- **`commandWalk.ts`** (pure, tested): an edit's walk (the command and list it began with, what
+  was typed, the entry shown), the next step for `↑`/`↓`, and what leaving saves (`toSave`:
+  trimmed; nothing for Esc, a blank field, the command itself, or a field left as the edit found
+  it).
 - **`CommandField.tsx`:** the field, its pencil and its panel.
-  - **ARIA:** the input is a `combobox` (`aria-expanded`, `aria-controls`,
-    `aria-activedescendant`) labelled "Command for new Claude tabs"; the entries are a `listbox`.
-  - **Leaving:** every way out goes through the input's blur. Enter and Esc set what the blur
-    does, then hand the keyboard to the project list.
+  - **ARIA:** the input is a `combobox` (`aria-expanded`, `aria-activedescendant`, and
+    `aria-controls` while the list shows) labelled "Command for new Claude tabs"; the entries are
+    a `listbox`.
+  - **Leaving:** an edit ends once, at the input's blur, or at Enter, Esc or a pick, which set
+    what leaving does, hand the keyboard to the project list, and end the edit themselves if no
+    blur came.
+  - **The panel's width:** at most 640 px, and no wider than the room right of the field when the
+    edit began (Deck's window can be 800 px wide).
   - **Switching apps:** a blur while `document.hasFocus()` is false (another app came to the
     front) keeps editing; the field gets the focus back when Deck returns.
   - **Switching tabs:** when the Projects tab is hidden mid-edit, the field saves whether or not
@@ -188,6 +203,9 @@ starts editing.
   Projects settings.
 - **A command kept at the old default on purpose moves anyway:** it's at the top of the earlier
   commands, and stays once picked back.
+- **Going back to 0.6.0:** its next save (a pin, Settings) writes only the four old fields, so the
+  earlier commands and `defaultCommand` are lost. Back on this version, a 5-5 command picked back
+  meanwhile moves to 5-6 again, with 5-5 at the top of the earlier commands.
 - **Not checked:** Opus 5.6 under Claude Code 2.1.283, the version on Franco's Mac, which predates
   the model (its binary knows ids up to `claude-opus-5-5`; 2.1.358 is the latest on npm). Checking
   would take a prompt, so it's left to the first real tab. If that tab says the model isn't
@@ -207,17 +225,26 @@ starts editing.
     - a changed command stays;
     - the prototype's file imported at the old default moves;
     - the renderer's input with the old default doesn't move.
-  - **Saving:** writes `defaultCommand`. The existing tests are updated for the new fields.
+  - **Saving:** writes `defaultCommand`; a file that doesn't parse (or isn't an object) is kept as
+    `.broken`, a good one isn't. The existing tests are updated for the new fields.
+  - **Control characters:** a command or an earlier command with one is dropped.
+- **Unit, `ipc.test.ts`** (the real handlers on a temp file): set-command keeps the replaced
+  command and the rest of the config, swaps in an earlier one, refuses a blank command or one with
+  a control character (Settings too); the one-time move end to end (moved at first, picked back,
+  stays); a pin writes a moved command.
 - **Unit, `commandWalk.test.ts`:** `↑`/`↓` and their ends, `↑` from the first entry back to the
-  typed text, typing after a step, and what Enter saves.
+  typed text, typing after a step, and what leaving saves (Enter, Esc, a pick, a blank field, the
+  command itself, a field left as the edit found it).
 - **In the app**, a dev build with its own `--user-data-dir` and a `projects.json` at 0.6.0's
   default, never Franco's real one:
   - the move to 5-6 with 5-5 on top;
   - an edit with Enter: `projects.json` has the new command and the old one on top;
   - Esc, a click elsewhere, Tab, `↓` then Enter, and a click on an entry;
   - switching apps mid-edit saves nothing;
+  - switching Deck tabs mid-edit saves;
   - Settings shows and saves the earlier commands;
-  - a project double-clicked right after an edit runs the new command.
+  - a project double-clicked right after an edit runs the new command;
+  - a failed save shows its error and puts the command back.
 
   The command used there is harmless (`echo deck-check > <scratch file>`), so no Claude starts and
   no tokens are spent.

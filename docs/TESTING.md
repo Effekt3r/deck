@@ -59,8 +59,9 @@ Install the latest draft or release from GitHub (`Deck-<version>-win-x64.exe`).
     old one is at the top of the list the next time you click. Esc puts the command back; a click
     elsewhere saves.
 15b. Click the command, press ↓: the field shows the newest earlier command; ↑ brings back what was
-    there; Enter saves it. Start typing, Alt+Tab to another app and back: still editing, nothing
-    saved yet.
+    there; Enter saves it. A click on an entry saves it too. Start typing, Alt+Tab to another app
+    and back: still editing, nothing saved yet. Start typing, press Ctrl+Tab: the edit is saved as
+    the next tab comes up.
 16. Give Claude a small task: the status goes working → running a tool → idle /
     waiting, and the feed shows the prompt, tool calls and reply as they happen.
 17. Ctrl+Shift+A hides and shows the panel; the ▾ next to the session title
