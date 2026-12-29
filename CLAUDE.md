@@ -119,8 +119,10 @@ Things that aren't obvious from the code:
   `projects.json` that doesn't parse is kept as `projects.json.broken` before a save replaces it.
   A Claude tab whose command names `DEFAULT_MODEL` types `claude update; ` first, at most once per Deck
   start, until a Claude panel sees that model reply (the Claude IPC's `onModel`; recorded in
-  `claude-update.json`), so a lost or failed update is tried again at the next start. Claude Code's own
-  updates were off on Franco's Mac (`"autoUpdates": false` in `~/.claude.json`).
+  `claude-update.json`). An update lost or failed before any such reply is tried again at the next start.
+  An old Claude Code's reply counts too, since 2.1.283 passes `--model` to the API unchecked: if it still
+  reaches the model, the updates end. Claude Code's own updates were off on Franco's Mac
+  (`"autoUpdates": false` in `~/.claude.json`).
 - node-pty 1.1.0 publishes its macOS `spawn-helper` without the execute bit;
   `scripts/postinstall.mjs` fixes it, or every spawn fails with `posix_spawnp failed`.
 - PowerShell loads the hook as `try { . 'deck.ps1' } catch {}`, not with

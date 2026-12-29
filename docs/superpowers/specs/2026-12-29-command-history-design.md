@@ -93,11 +93,16 @@ own updates off (`"autoUpdates": false` in `~/.claude.json`, an npm global insta
   covers a double-click, Enter, or Open with Claude, and `--model claude-opus-5-6`, quoted, or with
   `=`. It runs at most once per Deck start, and only until Deck has seen that model reply here.
 - **Until it works:** Deck's Claude panel reads each reply's model from Claude's session log. The
-  first reply from the default model shows the model works with this Claude Code, and Deck records
-  that in `claude-update.json` (userData). After that, no tab updates for that model. An update
-  that never ran or failed is tried again in the first such tab of the next Deck start:
+  first reply from the default model shows the model works here, and Deck records that in
+  `claude-update.json` (userData). After that, no tab updates for that model. An update that never
+  ran or failed is tried again in the first such tab of the next Deck start, as long as no reply
+  from the model came meanwhile:
   - never ran: the tab was closed first, or Deck quit;
   - failed: offline, or on Windows another Claude was holding `claude.exe`.
+
+  Any Claude Code's reply counts, an old one's too. Claude Code 2.1.283 passes `--model` to the API
+  without checking it, so if the old version still reaches the model, the model works here and the
+  updates end. Run `claude update` by hand then, for the newer version anyway.
 - **Once per start:** a second Claude tab in the same run doesn't update as well, because two
   updates at once could break each other (npm installing twice, or a locked `claude.exe` on
   Windows).
@@ -114,7 +119,7 @@ own updates off (`"autoUpdates": false` in `~/.claude.json`, an npm global insta
   Claude Code can also be older than the default model.
 - **Releases:** `DEFAULT_COMMAND` is built from `DEFAULT_MODEL`. Bumping the model is a one-line code
   change; the docs that quote the default command change too. It makes every Deck that uses the
-  model update Claude Code until the model replies. Bump it only once npm's `latest` Claude Code
+  model update Claude Code (once per start) until the model replies. Bump it only once npm's `latest` Claude Code
   knows the model, or the updates install a version that doesn't. Each start's update is then
   wasted until a later Claude Code knows the model. CLAUDE.md's release steps say so.
 - **Claude Code's own setting is left alone:** Deck doesn't turn its auto-updates on. It updates only
@@ -284,10 +289,18 @@ own updates off (`"autoUpdates": false` in `~/.claude.json`, an npm global insta
     start.
   - `claude update; claude …` lands in the shell's history. ↑ Enter runs the update again, which is
     harmless.
-  - It runs whatever Claude Code's own opt-outs say (`autoUpdates: false`, `DISABLE_AUTOUPDATER`). It
-    also does what Claude Code's updater does: on an npm install it writes `installMethod` to
-    `~/.claude.json`, and it may remove a native installer's link. That's Franco's choice; a public
-    build may want an opt-out.
+  - It runs regardless of Claude Code's `autoUpdates: false` and `DISABLE_AUTOUPDATER`. Only an
+    administrator's `DISABLE_UPDATES` stops it. It also does what Claude Code's updater does: on an npm
+    install it writes `installMethod` to `~/.claude.json`, and it may remove a native installer's link.
+    That's Franco's choice; a public build may want an opt-out.
+  - An update that failed while the old Claude Code still reached the model isn't tried again: the
+    model's reply ends the updates. Run `claude update` by hand.
+  - A snapshot carries only the latest reply's model. If a session switched model before a panel
+    followed it (`/model`, or Claude Code's fallback), the reply is missed, and the next start
+    updates once more.
+  - Any followed session counts, an old or pinned one too, and nothing clears the record. A later
+    downgrade or reinstall of Claude Code goes unnoticed. With nvm, for example, another Node version
+    has its own `claude`.
   - A dev build started with a fresh `--user-data-dir` has no record, so its first Claude tab with
     the default command updates the real Claude Code.
 - **Going back to 0.6.0:** its next save (a pin, Settings) writes only the four old fields, so the
@@ -324,7 +337,8 @@ own updates off (`"autoUpdates": false` in `~/.claude.json`, an npm global insta
   - `isModel`: a dated snapshot counts;
   - the update goes first, then not again in the same run;
   - another model, or none, gets no update and doesn't use up the run's update;
-  - another model replying confirms nothing;
+  - another model or a synthetic reply confirms nothing, and the default model's reply counts in the
+    same run;
   - the default model replying is recorded, and the next start types the plain command;
   - with no reply, the next start updates again;
   - a missing or broken file counts as unconfirmed;

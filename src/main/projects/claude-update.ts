@@ -9,10 +9,11 @@ const UPDATE = 'claude update; '
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
-/** True when `command` names `model` as a word: after a space, `=` or a quote, and before the end, a
- *  space, a quote, `[` (`[1m]`), `;`, `&`, `|` or `)`. A longer id that only starts with it doesn't. */
+/** True when `command` names `model` (or a dated snapshot of it) as a word: after a space, `=` or a
+ *  quote, and before the end, a space, a quote, `[` (`[1m]`), `;`, `&`, `|` or `)`. A longer id that
+ *  only starts with it doesn't. */
 export function namesModel(command: string, model: string): boolean {
-  return new RegExp(`(^|[\\s='"])${escape(model)}(?=$|[\\s'"\\[;&|)])`).test(command)
+  return new RegExp(`(^|[\\s='"])${escape(model)}(-\\d{8})?(?=$|[\\s'"\\[;&|)])`).test(command)
 }
 
 /** True when a reply's model is `model`, or a dated snapshot of it (`claude-opus-5-6-20261221`). */
@@ -24,14 +25,15 @@ export interface ClaudeUpdate {
   /** What a Claude tab types for `command`: the update first while Deck's default model hasn't replied
    *  on this machine, at most once per start (two updates at once could break each other). */
   command(command: string): Promise<string>
-  /** A Claude panel's session replied with `model`; the default model's first reply is recorded. */
-  replied(model: string): void
+  /** A Claude panel's session replied with `model`; the default model's first reply is recorded.
+   *  Never rejects: a failed write is logged, and the next start updates once more. */
+  replied(model: string): Promise<void>
 }
 
 /** `file` (`claude-update.json` in userData) records the default model once a reply from it showed
- *  that it works with the Claude Code here. Until then, an update that never ran (the tab closed
- *  first) or failed (offline; on Windows another Claude holding claude.exe) is tried again at the next
- *  start. */
+ *  that it works here, whichever Claude Code sent it (2.1.283 passes `--model` to the API unchecked).
+ *  Until then, an update that never ran (the tab closed first) or failed is tried again at the next
+ *  start; one that failed while the old Claude Code still reached the model isn't. */
 export function createClaudeUpdate(file: string): ClaudeUpdate {
   let confirmed: string | null = null
   let handedOut = false
@@ -45,13 +47,12 @@ export function createClaudeUpdate(file: string): ClaudeUpdate {
       handedOut = true
       return UPDATE + command
     },
-    replied(model) {
+    async replied(model) {
       if (!isModel(model, DEFAULT_MODEL)) return
-      void loaded.then(async () => {
-        if (confirmed === DEFAULT_MODEL) return
-        confirmed = DEFAULT_MODEL
-        await recordConfirmed(file, DEFAULT_MODEL).catch((err) => console.warn('projects: claude-update.json', err))
-      })
+      await loaded
+      if (confirmed === DEFAULT_MODEL) return
+      confirmed = DEFAULT_MODEL
+      await recordConfirmed(file, DEFAULT_MODEL).catch((err) => console.warn('projects: claude-update.json', err))
     },
   }
 }

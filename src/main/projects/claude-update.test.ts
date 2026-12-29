@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, describe, expect, it } from 'vitest'
 import { createClaudeUpdate, isModel, namesModel } from './claude-update'
 import { DEFAULT_COMMAND, DEFAULT_MODEL } from './config'
 
@@ -21,7 +21,8 @@ describe('which commands and replies are the default model', () => {
   })
   it('names a model as a word, however the shell gets it', () => {
     for (const command of ['claude --model claude-opus-5-6', 'claude --model=claude-opus-5-6 -c', 'claude --model "claude-opus-5-6"',
-      "claude --model='claude-opus-5-6'", 'claude --model claude-opus-5-6[1m]', 'claude --model claude-opus-5-6; echo x']) {
+      "claude --model='claude-opus-5-6'", 'claude --model claude-opus-5-6[1m]', 'claude --model claude-opus-5-6; echo x',
+      'claude --model claude-opus-5-6-20261221']) {
       expect(namesModel(command, 'claude-opus-5-6')).toBe(true)
     }
     for (const command of ['claude --model claude-opus-5-6-preview', 'claude --model xclaude-opus-5-6', 'claude --model claude-opus-5-5']) {
@@ -47,11 +48,20 @@ describe('the Claude Code update', () => {
     const f = file()
     const update = createClaudeUpdate(f)
     expect(await update.command(DEFAULT_COMMAND)).toBe(UPDATED)
-    update.replied('claude-opus-5-5') // another model confirms nothing
-    update.replied('<synthetic>')
-    update.replied(`${DEFAULT_MODEL}-20261221`)
-    await vi.waitFor(() => expect(JSON.parse(readFileSync(f, 'utf8'))).toMatchObject({ confirmed: DEFAULT_MODEL }))
+    await update.replied(`${DEFAULT_MODEL}-20261221`)
+    expect(JSON.parse(readFileSync(f, 'utf8'))).toMatchObject({ confirmed: DEFAULT_MODEL })
     expect(await createClaudeUpdate(f).command(DEFAULT_COMMAND)).toBe(DEFAULT_COMMAND) // the next start
+  })
+  it('another model, or a synthetic reply, confirms nothing', async () => {
+    const update = createClaudeUpdate(file())
+    await update.replied('claude-opus-5-5')
+    await update.replied('<synthetic>')
+    expect(await update.command(DEFAULT_COMMAND)).toBe(UPDATED)
+  })
+  it('a reply from the default model counts in the same run', async () => {
+    const update = createClaudeUpdate(file())
+    await update.replied(DEFAULT_MODEL)
+    expect(await update.command(DEFAULT_COMMAND)).toBe(DEFAULT_COMMAND)
   })
   it('updates again at the next start when the model never replied', async () => {
     const f = file()

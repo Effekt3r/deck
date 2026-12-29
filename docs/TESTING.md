@@ -67,9 +67,9 @@ Install the latest draft or release from GitHub (`Deck-<version>-win-x64.exe`).
     (or says it's current), then Claude starts. Double-click another: no update in this run. Quit Deck
     before Claude replies and open it again: the first Claude tab updates again. Once Claude has replied
     (the Claude panel shows it), quit and reopen: no update. Deck uses pwsh 7 whenever it's on PATH, so
-    Windows PowerShell 5.1 needs a PC without it; delete `claude-update.json` between the two. Open a
-    second project while the first tab updates: the update may fail with "claude.exe is in use", and
-    runs again at the next start.
+    Windows PowerShell 5.1 needs a PC without it; delete `claude-update.json` between the two. Delete
+    `claude-update.json`, open a second project while the first tab updates (the update may fail with
+    "claude.exe is in use"), and quit before either Claude replies: the next start updates again.
 16. Give Claude a small task: the status goes working → running a tool → idle /
     waiting, and the feed shows the prompt, tool calls and reply as they happen.
 17. Ctrl+Shift+A hides and shows the panel; the ▾ next to the session title

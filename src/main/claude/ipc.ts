@@ -57,6 +57,17 @@ export function registerClaudeIpc(opts: ClaudeIpcOptions = {}): void {
   })
   const pixels = new ImagePixels()
 
+  /** Tells `onModel` the model of a snapshot's latest reply, after the snapshot went out: a throw there
+   *  must not cost a push or an answer. */
+  const tellModel = (snapshot: ClaudeSnapshot | null) => {
+    if (!snapshot?.session.model) return
+    try {
+      opts.onModel?.(snapshot.session.model)
+    } catch (err) {
+      console.warn('claude: onModel', err)
+    }
+  }
+
   const seen = new Set<number>()
   const client = (wc: WebContents): Client => {
     const id = wc.id
@@ -73,8 +84,8 @@ export function registerClaudeIpc(opts: ClaudeIpcOptions = {}): void {
     return {
       id,
       send: (folder, snapshot) => {
-        if (snapshot?.session.model) opts.onModel?.(snapshot.session.model)
         if (!wc.isDestroyed()) wc.send(IPC.claudeUpdate, folder, snapshot)
+        tellModel(snapshot)
       },
     }
   }
@@ -82,7 +93,7 @@ export function registerClaudeIpc(opts: ClaudeIpcOptions = {}): void {
   ipcMain.handle(IPC.claudeSubscribe, (e, folder: unknown, resume: unknown): Promise<ClaudeSnapshot | null> | null =>
     isFolder(folder)
       ? hub.subscribe(client(e.sender), folder, resumeOf(resume)).then((snapshot) => {
-          if (snapshot?.session.model) opts.onModel?.(snapshot.session.model)
+          tellModel(snapshot)
           return snapshot
         }).catch(() => null)
       : null)
