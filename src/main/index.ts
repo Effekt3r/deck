@@ -121,6 +121,8 @@ async function start(): Promise<void> {
 
   registerProjectsIpc({
     configFile: join(userData, 'projects.json'),
+    // The default model Claude Code was last updated for (projects/claude-update.ts).
+    updateFile: join(userData, 'claude-update.json'),
     home: homedir(),
     // First run takes over the WezTerm prototype's dashboard settings.
     importFrom: join(homedir(), '.config', 'wezterm', 'projects.json'),

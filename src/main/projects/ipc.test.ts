@@ -1,9 +1,9 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { IPC } from '@shared/channels'
-import { DEFAULT_COMMAND, FIRST_DEFAULT_COMMAND, defaultConfig } from './config'
+import { DEFAULT_COMMAND, DEFAULT_MODEL, FIRST_DEFAULT_COMMAND, defaultConfig } from './config'
 import { registerProjectsIpc } from './ipc'
 
 const ipc = vi.hoisted(() => ({ handlers: new Map<string, (...args: unknown[]) => unknown>() }))
@@ -19,15 +19,20 @@ const invoke = async (channel: string, ...args: unknown[]) => ipc.handlers.get(c
 
 let dir = ''
 let configFile = ''
+let updateFile = ''
 const stored = () => JSON.parse(readFileSync(configFile, 'utf8'))
 
 beforeAll(() => {
   dir = mkdtempSync(join(tmpdir(), 'deck-projects-ipc-'))
   configFile = join(dir, 'projects.json')
-  registerProjectsIpc({ configFile, home: dir, importFrom: join(dir, 'none.json') })
+  updateFile = join(dir, 'claude-update.json')
+  registerProjectsIpc({ configFile, updateFile, home: dir, importFrom: join(dir, 'none.json') })
 })
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
-beforeEach(() => writeFileSync(configFile, JSON.stringify({ ...defaultConfig(), command: 'a', commandHistory: ['b'], pinned: ['/p'] })))
+beforeEach(() => {
+  writeFileSync(configFile, JSON.stringify({ ...defaultConfig(), command: 'a', commandHistory: ['b'], pinned: ['/p'] }))
+  rmSync(updateFile, { force: true })
+})
 
 describe('projects IPC', () => {
   it('sets the command, keeping the one it replaced and the rest of the config', async () => {
@@ -64,5 +69,13 @@ describe('projects IPC', () => {
     expect(stored()).toMatchObject({
       command: DEFAULT_COMMAND, commandHistory: [FIRST_DEFAULT_COMMAND], defaultCommand: DEFAULT_COMMAND, pinned: [join(dir, 'x')],
     })
+  })
+  it('types the update before the default model once, and nothing before another command', async () => {
+    expect(await invoke(IPC.projectsClaudeCommand)).toBe('a')
+    expect(existsSync(updateFile)).toBe(false)
+    writeFileSync(configFile, JSON.stringify(defaultConfig()))
+    expect(await invoke(IPC.projectsClaudeCommand)).toBe(`claude update; ${DEFAULT_COMMAND}`)
+    expect(JSON.parse(readFileSync(updateFile, 'utf8'))).toMatchObject({ model: DEFAULT_MODEL })
+    expect(await invoke(IPC.projectsClaudeCommand)).toBe(DEFAULT_COMMAND)
   })
 })
