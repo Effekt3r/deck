@@ -1,12 +1,19 @@
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, sep } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it } from 'vitest'
 import {
-  DEFAULT_COMMAND, defaultConfig, expandHome, isPinned, loadConfig, normalizeConfig, saveConfig, togglePinned,
+  DEFAULT_COMMAND, FIRST_DEFAULT_COMMAND, HISTORY_SIZE, defaultConfig, expandHome, isPinned, loadConfig, normalizeConfig,
+  saveConfig, togglePinned, withHistory,
 } from './config'
 
-const tmp = () => mkdtempSync(join(tmpdir(), 'deck-cfg-'))
+const dirs: string[] = []
+const tmp = () => {
+  const dir = mkdtempSync(join(tmpdir(), 'deck-cfg-'))
+  dirs.push(dir)
+  return dir
+}
+afterAll(() => dirs.forEach((dir) => rmSync(dir, { recursive: true, force: true })))
 
 describe('projects config', () => {
   it('expands ~ only at the start', () => {
@@ -18,21 +25,21 @@ describe('projects config', () => {
   })
   it('keeps valid fields and defaults the rest', () => {
     expect(normalizeConfig({ command: 'claude', pinned: ['/a', 3], scan: 'nope', depth: 99 }))
-      .toEqual({ command: 'claude', pinned: ['/a'], scan: defaultConfig().scan, depth: 6 })
+      .toEqual({ command: 'claude', commandHistory: [], pinned: ['/a'], scan: defaultConfig().scan, depth: 6 })
     expect(normalizeConfig(null)).toEqual(defaultConfig())
     expect(normalizeConfig({ command: '  ' }).command).toBe(DEFAULT_COMMAND)
   })
   it('creates the file with defaults on first load', async () => {
     const f = join(tmp(), 'projects.json')
     expect(await loadConfig(f)).toEqual(defaultConfig())
-    expect(JSON.parse(readFileSync(f, 'utf8'))).toEqual(defaultConfig())
+    expect(JSON.parse(readFileSync(f, 'utf8'))).toEqual({ ...defaultConfig(), defaultCommand: DEFAULT_COMMAND })
   })
   it('imports the WezTerm prototype config on first load', async () => {
     const d = tmp()
     const proto = join(d, 'wezterm-projects.json')
     writeFileSync(proto, JSON.stringify({ command: 'claude', pinned: ['/Volumes/wyobi/X'], scan: ['/Volumes/wyobi'], depth: 2 }))
     const cfg = await loadConfig(join(d, 'projects.json'), { importFrom: proto })
-    expect(cfg).toEqual({ command: 'claude', pinned: ['/Volumes/wyobi/X'], scan: ['/Volumes/wyobi'], depth: 2 })
+    expect(cfg).toEqual({ command: 'claude', commandHistory: [], pinned: ['/Volumes/wyobi/X'], scan: ['/Volumes/wyobi'], depth: 2 })
   })
   it('survives a broken file and round-trips saves', async () => {
     const f = join(tmp(), 'projects.json')
@@ -47,5 +54,77 @@ describe('projects config', () => {
     expect(isPinned(config, join('/h', 'a') + sep, '/h')).toBe(true)
     expect(togglePinned(config, join('/h', 'a'), '/h').pinned).toEqual(['/b'])
     expect(togglePinned(config, '/c', '/h').pinned).toEqual(['~/a', '/b', '/c'])
+  })
+})
+
+describe('earlier commands', () => {
+  const at = (command: string, commandHistory: string[]) => ({ ...defaultConfig(), command, commandHistory })
+
+  it('keeps strings once each, newest first, never the command itself, at most 10', () => {
+    expect(normalizeConfig({ command: 'a', commandHistory: ['b', 3, '', ' ', 'a', 'c', 'b'] }).commandHistory).toEqual(['b', 'c'])
+    const many = Array.from({ length: HISTORY_SIZE + 4 }, (_, i) => `cmd ${i}`)
+    expect(normalizeConfig({ command: 'a', commandHistory: many }).commandHistory).toEqual(many.slice(0, HISTORY_SIZE))
+    expect(normalizeConfig({ command: 'a', commandHistory: 'b' }).commandHistory).toEqual([])
+  })
+  it('compares commands as written', () => {
+    expect(normalizeConfig({ command: 'a', commandHistory: ['claude  -c', 'claude -c'] }).commandHistory)
+      .toEqual(['claude  -c', 'claude -c'])
+  })
+  it('puts the replaced command at the top', () => {
+    expect(withHistory(at('a', ['b', 'c']), at('d', ['b', 'c'])).commandHistory).toEqual(['a', 'b', 'c'])
+  })
+  it('swaps in an earlier command', () => {
+    expect(withHistory(at('a', ['b', 'c']), at('c', ['b', 'c']))).toMatchObject({ command: 'c', commandHistory: ['a', 'b'] })
+  })
+  it('leaves the history as given when the command is the same', () => {
+    expect(withHistory(at('a', ['b']), at('a', ['c', 'b'])).commandHistory).toEqual(['c', 'b'])
+  })
+  it('keeps 10 when a change pushes one more', () => {
+    const full = Array.from({ length: HISTORY_SIZE }, (_, i) => `cmd ${i}`)
+    expect(withHistory(at('a', full), at('z', full)).commandHistory).toEqual(['a', ...full.slice(0, HISTORY_SIZE - 1)])
+  })
+})
+
+describe('a new default', () => {
+  const file = (raw: unknown) => {
+    const f = join(tmp(), 'projects.json')
+    writeFileSync(f, JSON.stringify(raw))
+    return f
+  }
+
+  it('moves a 0.6.0 file still at the old default, with the old one on top', async () => {
+    const f = file({ command: FIRST_DEFAULT_COMMAND, pinned: ['/x'], scan: ['~/Development'], depth: 2 })
+    expect(await loadConfig(f)).toEqual({
+      command: DEFAULT_COMMAND, commandHistory: [FIRST_DEFAULT_COMMAND], pinned: ['/x'], scan: ['~/Development'], depth: 2,
+    })
+    expect(JSON.parse(readFileSync(f, 'utf8')).command).toBe(FIRST_DEFAULT_COMMAND) // the file catches up at the next save
+  })
+  it('keeps the old default once it was picked back', async () => {
+    const f = file({ command: FIRST_DEFAULT_COMMAND, commandHistory: [DEFAULT_COMMAND], defaultCommand: DEFAULT_COMMAND })
+    expect((await loadConfig(f)).command).toBe(FIRST_DEFAULT_COMMAND)
+  })
+  it('keeps a changed command', async () => {
+    expect((await loadConfig(file({ command: 'claude --model claude-sonnet-5' }))).command).toBe('claude --model claude-sonnet-5')
+  })
+  it('moves a command at whatever default its file recorded', async () => {
+    const f = file({ command: 'claude --old', commandHistory: ['x'], defaultCommand: 'claude --old' })
+    expect(await loadConfig(f)).toMatchObject({ command: DEFAULT_COMMAND, commandHistory: ['claude --old', 'x'] })
+  })
+  it("moves the prototype's old default on import", async () => {
+    const d = tmp()
+    const proto = join(d, 'wezterm-projects.json')
+    writeFileSync(proto, JSON.stringify({ command: FIRST_DEFAULT_COMMAND, pinned: [], scan: ['/Volumes/wyobi'], depth: 2 }))
+    const f = join(d, 'projects.json')
+    expect(await loadConfig(f, { importFrom: proto })).toMatchObject({ command: DEFAULT_COMMAND, commandHistory: [FIRST_DEFAULT_COMMAND] })
+    expect(JSON.parse(readFileSync(f, 'utf8'))).toMatchObject({ command: DEFAULT_COMMAND, defaultCommand: DEFAULT_COMMAND })
+  })
+  it('never moves what the renderer sends', () => {
+    expect(normalizeConfig({ command: FIRST_DEFAULT_COMMAND }).command).toBe(FIRST_DEFAULT_COMMAND)
+  })
+  it('records the default with every save, after the history', async () => {
+    const f = join(tmp(), 'projects.json')
+    await saveConfig(f, { ...defaultConfig(), command: 'claude', commandHistory: ['claude -c'] })
+    const want = { command: 'claude', commandHistory: ['claude -c'], defaultCommand: DEFAULT_COMMAND, pinned: [], scan: ['~/Development'], depth: 2 }
+    expect(readFileSync(f, 'utf8')).toBe(`${JSON.stringify(want, null, 2)}\n`)
   })
 })

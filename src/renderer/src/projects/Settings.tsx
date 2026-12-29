@@ -32,6 +32,7 @@ export function Settings({ config, onSaved, onCancel }: Props) {
     try {
       const next = await window.deck.projects.setConfig({
         command: command.trim(),
+        commandHistory: config.commandHistory,
         scan: lines(scan),
         pinned: lines(pinned),
         depth: parseDepth(depth, config.depth),

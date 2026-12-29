@@ -4,6 +4,8 @@ export type Platform = 'darwin' | 'win32' | 'linux'
 export interface ProjectsConfig {
   /** Typed into a new tab opened with "Claude", e.g. `claude --effort max …`. */
   command: string
+  /** Commands it replaced, newest first: at most 10, each once, never `command` itself. */
+  commandHistory: string[]
   /** Folders always listed first, in this order (absolute or `~/…`). */
   pinned: string[]
   /** Folders whose sub-folders and git repos are listed. */
