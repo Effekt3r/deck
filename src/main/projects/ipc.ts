@@ -1,7 +1,7 @@
 import { BrowserWindow, Menu, clipboard, ipcMain, shell } from 'electron'
 import { IPC } from '@shared/channels'
 import type { ProjectAction } from '@shared/types'
-import { isPinned, loadConfig, normalizeConfig, saveConfig, togglePinned, withHistory } from './config'
+import { isCommand, isPinned, loadConfig, normalizeConfig, saveConfig, togglePinned, withHistory } from './config'
 import { scanProjects } from './scan'
 import { projectStatus } from './status'
 
@@ -10,8 +10,10 @@ function folderArg(p: unknown): string {
   return p
 }
 
+/** The message reaches the user as "Couldn't save …: <message>". */
 function commandArg(c: unknown): string {
   if (typeof c !== 'string' || !c.trim()) throw new TypeError('expected a command')
+  if (!isCommand(c)) throw new Error("a command can't hold control characters, such as a tab")
   return c
 }
 
@@ -34,9 +36,12 @@ export function registerProjectsIpc(deps: { configFile: string; home: string; im
   )
   ipcMain.handle(IPC.projectsGetConfig, () => serial(load))
   // Both keep the command they replace at the top of the earlier commands.
-  ipcMain.handle(IPC.projectsSetConfig, (_e, config: unknown) =>
-    serial(async () => saveConfig(configFile, withHistory(await load(), normalizeConfig(config)))),
-  )
+  ipcMain.handle(IPC.projectsSetConfig, (_e, config: unknown) => {
+    // A blank command means Deck's default (normalizeConfig); one with a control character is refused.
+    const command = typeof config === 'object' && config !== null ? (config as Record<string, unknown>).command : undefined
+    if (typeof command === 'string' && command.trim()) commandArg(command)
+    return serial(async () => saveConfig(configFile, withHistory(await load(), normalizeConfig(config))))
+  })
   // Only the command, so a stale copy of the rest in the renderer can't undo a pin made meanwhile.
   ipcMain.handle(IPC.projectsSetCommand, (_e, command: unknown) => {
     const next = commandArg(command)

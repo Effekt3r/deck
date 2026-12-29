@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import type { ProjectAction, ProjectItem, ProjectsConfig, ProjectStatus } from '@shared/types'
+import { errorText } from '../git/format'
 import { SearchIcon, SettingsIcon } from '../icons'
 import type { TerminalTab } from '../tabs/tabs'
 import { CommandField } from './CommandField'
@@ -49,7 +50,7 @@ export function ProjectsView({ active, openTabs, home, findRequest, onOpen }: Pr
       const counts = repos.length ? await window.deck.projects.status(repos) : []
       if (n === loads.current) setStatus(new Map(counts.map((s) => [s.path, s])))
     } catch (e) {
-      if (n === loads.current) setError(e instanceof Error ? e.message : String(e))
+      if (n === loads.current) setError(errorText(e))
     }
   }, [])
 

@@ -1,5 +1,6 @@
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
+import { hasControl } from '@shared/quote'
 import type { ProjectsConfig } from '@shared/types'
 
 export const DEFAULT_COMMAND = 'claude --effort max --model claude-opus-5-6 --remote-control'
@@ -42,6 +43,11 @@ export function togglePinned(config: ProjectsConfig, path: string, home: string)
 
 const strings = (list: unknown[]) => list.filter((x): x is string => typeof x === 'string' && x.trim() !== '')
 
+/** A command Deck can type into a new tab's shell: not blank, and no control characters. */
+export function isCommand(c: unknown): c is string {
+  return typeof c === 'string' && c.trim() !== '' && !hasControl(c)
+}
+
 /** Newest first, each once (compared as written), never `command` itself, at most HISTORY_SIZE. */
 function cleanHistory(list: string[], command: string): string[] {
   return [...new Set(list)].filter((c) => c !== command).slice(0, HISTORY_SIZE)
@@ -53,8 +59,8 @@ export function normalizeConfig(raw: unknown): ProjectsConfig {
   const config = defaultConfig()
   if (typeof raw !== 'object' || raw === null) return config
   const { command, commandHistory, pinned, scan, depth } = raw as Record<string, unknown>
-  if (typeof command === 'string' && command.trim()) config.command = command
-  if (Array.isArray(commandHistory)) config.commandHistory = cleanHistory(strings(commandHistory), config.command)
+  if (isCommand(command)) config.command = command
+  if (Array.isArray(commandHistory)) config.commandHistory = cleanHistory(commandHistory.filter(isCommand), config.command)
   if (Array.isArray(pinned)) config.pinned = strings(pinned)
   if (Array.isArray(scan)) config.scan = strings(scan)
   if (typeof depth === 'number' && Number.isFinite(depth)) config.depth = Math.min(6, Math.max(1, Math.trunc(depth)))
@@ -96,16 +102,26 @@ export async function loadConfig(file: string, opts: { importFrom?: string } = {
     const imported = opts.importFrom ? parseJson(await readFile(opts.importFrom, 'utf8').catch(() => '')) : undefined
     return saveConfig(file, followDefault(imported, normalizeConfig(imported)))
   }
-  // A file that isn't valid JSON gets defaults but isn't overwritten, so a typo doesn't cost hand edits.
+  // A file that doesn't parse gets defaults and is left as it is; the next save keeps a copy (keepBroken).
   // A command moved to a new default reaches the file at the next save.
   const raw = parseJson(text)
   return followDefault(raw, normalizeConfig(raw))
+}
+
+const isObject = (v: unknown): boolean => typeof v === 'object' && v !== null && !Array.isArray(v)
+
+/** A file that doesn't parse as settings (a hand edit's typo) is copied to `<file>.broken` before a
+ *  save replaces it, so the edits it held can be found again. */
+async function keepBroken(file: string): Promise<void> {
+  const text = await readFile(file, 'utf8').catch(() => null)
+  if (text !== null && !isObject(parseJson(text))) await copyFile(file, `${file}.broken`)
 }
 
 export async function saveConfig(file: string, config: ProjectsConfig): Promise<ProjectsConfig> {
   const clean = normalizeConfig(config)
   const { command, commandHistory, ...rest } = clean
   await mkdir(dirname(file), { recursive: true })
+  await keepBroken(file)
   // Written beside the file, then renamed over it: a crash mid-write can't leave half a file.
   // defaultCommand records the default this file was written with (see followDefault).
   const tmp = `${file}.${process.pid}.tmp`

@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, sep } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
@@ -126,5 +126,34 @@ describe('a new default', () => {
     await saveConfig(f, { ...defaultConfig(), command: 'claude', commandHistory: ['claude -c'] })
     const want = { command: 'claude', commandHistory: ['claude -c'], defaultCommand: DEFAULT_COMMAND, pinned: [], scan: ['~/Development'], depth: 2 }
     expect(readFileSync(f, 'utf8')).toBe(`${JSON.stringify(want, null, 2)}\n`)
+  })
+})
+
+describe('what Deck types into a shell', () => {
+  it('drops a command or an earlier command with a control character', () => {
+    expect(normalizeConfig({ command: 'claude\t--model x' }).command).toBe(DEFAULT_COMMAND)
+    expect(normalizeConfig({ command: 'a', commandHistory: ['b\nrm x', 'c\u001b[201~', 'd'] }).commandHistory).toEqual(['d'])
+  })
+})
+
+describe('a file that does not parse', () => {
+  it('is kept as projects.json.broken when a save replaces it', async () => {
+    const f = join(tmp(), 'projects.json')
+    writeFileSync(f, '{ "command": "claude", oops }')
+    await saveConfig(f, defaultConfig())
+    expect(readFileSync(`${f}.broken`, 'utf8')).toBe('{ "command": "claude", oops }')
+    expect(JSON.parse(readFileSync(f, 'utf8')).command).toBe(DEFAULT_COMMAND)
+  })
+  it('counts JSON that is not an object as not parsing', async () => {
+    const f = join(tmp(), 'projects.json')
+    writeFileSync(f, '["~/a"]')
+    await saveConfig(f, defaultConfig())
+    expect(readFileSync(`${f}.broken`, 'utf8')).toBe('["~/a"]')
+  })
+  it('leaves no copy of a good file', async () => {
+    const f = join(tmp(), 'projects.json')
+    await saveConfig(f, defaultConfig())
+    await saveConfig(f, { ...defaultConfig(), command: 'claude' })
+    expect(existsSync(`${f}.broken`)).toBe(false)
   })
 })

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { IPC } from '@shared/channels'
-import { DEFAULT_COMMAND, defaultConfig } from './config'
+import { DEFAULT_COMMAND, FIRST_DEFAULT_COMMAND, defaultConfig } from './config'
 import { registerProjectsIpc } from './ipc'
 
 const ipc = vi.hoisted(() => ({ handlers: new Map<string, (...args: unknown[]) => unknown>() }))
@@ -44,5 +44,25 @@ describe('projects IPC', () => {
   it("keeps Settings' replaced command too", async () => {
     const next = { ...defaultConfig(), command: 'd', commandHistory: ['b'], pinned: ['/p'] }
     expect(await invoke(IPC.projectsSetConfig, next)).toMatchObject({ command: 'd', commandHistory: ['a', 'b'] })
+  })
+  it('refuses a command with a control character, from the field or from Settings', async () => {
+    const tabbed = 'claude\t--model x'
+    await expect(invoke(IPC.projectsSetCommand, tabbed)).rejects.toThrow("a command can't hold control characters")
+    await expect(invoke(IPC.projectsSetConfig, { ...defaultConfig(), command: tabbed })).rejects.toThrow("a command can't hold control characters")
+    expect(stored().command).toBe('a')
+  })
+  it('moves a 0.6.0 command at the old default once: picked back, it stays', async () => {
+    writeFileSync(configFile, JSON.stringify({ command: FIRST_DEFAULT_COMMAND, pinned: [], scan: [], depth: 2 }))
+    expect(await invoke(IPC.projectsGetConfig)).toMatchObject({ command: DEFAULT_COMMAND, commandHistory: [FIRST_DEFAULT_COMMAND] })
+    await invoke(IPC.projectsSetCommand, FIRST_DEFAULT_COMMAND)
+    expect(stored()).toMatchObject({ command: FIRST_DEFAULT_COMMAND, commandHistory: [DEFAULT_COMMAND], defaultCommand: DEFAULT_COMMAND })
+    expect(await invoke(IPC.projectsGetConfig)).toMatchObject({ command: FIRST_DEFAULT_COMMAND })
+  })
+  it('writes the moved command with the next save of any kind, such as a pin', async () => {
+    writeFileSync(configFile, JSON.stringify({ command: FIRST_DEFAULT_COMMAND, pinned: [], scan: [], depth: 2 }))
+    await invoke(IPC.projectsTogglePin, join(dir, 'x'))
+    expect(stored()).toMatchObject({
+      command: DEFAULT_COMMAND, commandHistory: [FIRST_DEFAULT_COMMAND], defaultCommand: DEFAULT_COMMAND, pinned: [join(dir, 'x')],
+    })
   })
 })

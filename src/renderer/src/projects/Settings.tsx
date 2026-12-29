@@ -1,5 +1,6 @@
 import { useState, type FormEvent, type KeyboardEvent } from 'react'
 import type { ProjectsConfig } from '@shared/types'
+import { errorText } from '../git/format'
 import { CloseIcon } from '../icons'
 
 interface Props {
@@ -41,7 +42,7 @@ export function Settings({ config, onSaved, onCancel }: Props) {
       })
       onSaved(next)
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      setError(errorText(err))
       setSaving(false)
     }
   }
