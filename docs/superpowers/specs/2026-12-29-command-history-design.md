@@ -83,6 +83,35 @@ starts editing.
 - The WezTerm prototype's `projects.json`, `projects.windows.json` and `project_dashboard.py`
   default get the new command too.
 
+### Claude Code updated for a new default model
+
+Added the same day, after Franco's "this should be a requirement for new releases, if we need a new
+model then automatically run it". Claude Code on his Mac is 2.1.283, older than Opus 5.6, with its
+own updates off (`"autoUpdates": false` in `~/.claude.json`, an npm global install).
+
+- **When:** the first Claude tab whose command names Deck's default model runs `claude update`
+  first. That covers a double-click, Enter, or Open with Claude, and `--model claude-opus-5-6` or
+  `--model=claude-opus-5-6`. It happens once per default model on this machine.
+- **What you see:** the tab types `claude update; claude --effort max --model claude-opus-5-6
+  --remote-control`. Claude Code checks for a newer version and installs it, then Claude starts.
+  `claude update` does nothing when Claude Code is already current.
+- **Why in the tab:** it runs in the tab's own shell, so it finds the same `claude` the command runs.
+  nvm, Homebrew or a PowerShell profile set that PATH, and a Deck started from Finder doesn't have
+  it. Its output and any error show in the tab, where you're already looking.
+- **`;`, not `&&`:** Claude starts even when the update fails, say offline, or on a Homebrew install
+  that updates with `brew`. Windows PowerShell 5.1 has no `&&`.
+- **Once:** Deck records the model in `claude-update.json` (userData) when it types the command. It
+  can't see whether the update worked, so a failed update isn't tried again. Run `claude update` by
+  hand then.
+- **Only the default model:** a command naming another model, or none, never updates Claude Code;
+  the model is the user's choice there. A new install updates in its first Claude tab too, since its
+  Claude Code can also be older than the default model.
+- **Releases:** `DEFAULT_COMMAND` is built from `DEFAULT_MODEL`. Bumping the model is a one-line
+  change, and it makes every Deck that uses the model update Claude Code once. CLAUDE.md's release
+  steps say so.
+- **Claude Code's own setting is left alone:** Deck doesn't turn its auto-updates on. It updates only
+  when its default model changes.
+
 ### Considered
 
 - **A ▾ menu of earlier commands beside the chip, edited only in Settings:** it splits one thing
@@ -149,12 +178,27 @@ starts editing.
     rejects anything but a non-blank string. The field sends only the command, so a stale copy of
     the rest (the view refreshes once a minute) can't undo a pin made meanwhile.
   - **`projects:set-config`** (Settings) applies `withHistory` against the stored config too.
+  - **New `projects:claude-command`:** the text a Claude tab types. It goes through the same
+    queue, reads the config and `claude-update.json`, records the model when it adds the update,
+    and returns the text.
+- **`config.ts`, the update:** `DEFAULT_MODEL` is `claude-opus-5-6`, and `DEFAULT_COMMAND` is built
+  from it.
+- **`claude-update.ts`** (new; pure, apart from its file):
+  - `claudeCommand(command, updatedFor)`: the text to type, and whether it updates. A command names
+    the default model when the id stands as a whole word, so `--model x` and `--model=x` count; a
+    longer id that only starts with it doesn't.
+  - `readUpdatedFor(file)`: a missing or broken file counts as not updated.
+  - `recordUpdatedFor(file, model)`: written beside the file, then renamed over it, like
+    `saveConfig`.
+- **`src/main/index.ts`:** passes `claude-update.json`'s path to `registerProjectsIpc`.
 
 ### Shared and preload
 
 - `ProjectsConfig.commandHistory: string[]`.
 - `DeckApi.projects.setCommand(command): Promise<ProjectsConfig>`.
 - `IPC.projectsSetCommand`.
+- `DeckApi.projects.claudeCommand(): Promise<string>` and `IPC.projectsClaudeCommand`.
+- **`App.tsx`:** `openProject` types `claudeCommand()`'s text instead of the config's command.
 
 ### Renderer (`src/renderer/src/projects/`)
 
@@ -203,6 +247,13 @@ starts editing.
   Projects settings.
 - **A command kept at the old default on purpose moves anyway:** it's at the top of the earlier
   commands, and stays once picked back.
+- **The Claude Code update:**
+  - a failed update isn't tried again for that model;
+  - a second Claude tab opened while the update runs starts the old Claude Code, or one half
+    replaced;
+  - a newer model typed by hand doesn't update Claude Code, since only Deck's default model does;
+  - an install `claude update` can't update (Homebrew, another package manager) prints how to do it
+    instead, and Claude still starts.
 - **Going back to 0.6.0:** its next save (a pin, Settings) writes only the four old fields, so the
   earlier commands and `defaultCommand` are lost. Back on this version, a 5-5 command picked back
   meanwhile moves to 5-6 again, with 5-5 at the top of the earlier commands.
@@ -232,6 +283,15 @@ starts editing.
   command and the rest of the config, swaps in an earlier one, refuses a blank command or one with
   a control character (Settings too); the one-time move end to end (moved at first, picked back,
   stays); a pin writes a moved command.
+- **Unit, `claude-update.test.ts`:**
+  - the default model not yet updated: the update goes first;
+  - once recorded: the plain command;
+  - another model, or none: plain;
+  - the `--model=` form counts, and a longer id that only starts with the default's doesn't;
+  - a missing or broken file counts as not updated, and recording writes the file;
+  - `DEFAULT_COMMAND` names `DEFAULT_MODEL`.
+
+  Through IPC, the first call adds the update and records it, and the second doesn't.
 - **Unit, `commandWalk.test.ts`:** `↑`/`↓` and their ends, `↑` from the first entry back to the
   typed text, typing after a step, and what leaving saves (Enter, Esc, a pick, a blank field, the
   command itself, a field left as the edit found it).
@@ -248,4 +308,9 @@ starts editing.
 
   The command used there is harmless (`echo deck-check > <scratch file>`), so no Claude starts and
   no tokens are spent.
-- **Windows:** `docs/TESTING.md` 15a–15b.
+- **The update, in the app:** a dev build answers `window.deck.projects.claudeCommand()` over CDP
+  with the update first, then plainly, and writes `claude-update.json`. No check opens a real tab
+  with the update, since that would update Claude Code on Franco's Mac. His first Claude tab after
+  installing the build does that.
+- **Windows:** `docs/TESTING.md` 15a–15c (15c: the first Claude tab runs `claude update`, in
+  PowerShell too).
