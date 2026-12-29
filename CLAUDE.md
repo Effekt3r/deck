@@ -22,7 +22,7 @@ app by Effekt Studios**. Franco keeps using Claude Code in a terminal, but wants
    tool calls, sub-agents and their current step, to-do list, status, context size.
 4. **Projects dashboard** — quick access to folders; **double-click a folder** to
    open a new tab there and run:
-   `claude --effort max --model claude-opus-5-5 --remote-control`
+   `claude --effort max --model claude-opus-5-6 --remote-control`
    (the command is configurable).
 
 Name is **Deck** (not "Claude …" — Anthropic trademark; don't put "Claude" in the
@@ -77,6 +77,12 @@ picked or stopped it, for an emulator or simulator that isn't running. Checked i
 throwaway simulator in a private set and a throwaway AVD (2026-11-26, both deleted after); Windows not
 at all (Device panel › Starting and stopping).
 
+The Projects command (spec `…/2026-12-29-command-history-design.md`, plan
+`docs/superpowers/plans/2026-12-29-command-history.md`, built 2026-12-29): edited in place under the
+Projects title, with the commands it replaced (10) under it while editing and in Settings; Opus 5.6 the
+default. Checked in a dev build with its own userData (2026-12-29); Windows to test (`docs/TESTING.md`
+15a–15b).
+
 | Path | Role |
 |---|---|
 | `src/shared/` | `DeckApi` IPC contract (`types.ts`), channel names, `quote.ts` (shell quoting, and `quoteImagePath` for Claude Code's image paths; used by main and the renderer), `claude-images.ts` (why the Claude panel can't show an image: the reasons main answers) and `hid.ts` (a simulator's named keys as USB HID usages); the only thing main and renderer share |
@@ -84,7 +90,7 @@ at all (Device panel › Starting and stopping).
 | `src/main/index.ts` | lifecycle, single instance + `--open <folder>`, IPC wiring, the iPhone helper's path; `window.ts`, `menu.ts` (platform shortcuts → `MenuCommand`), `permissions.ts` (the page never gets the camera, the microphone or the screen) |
 | `src/main/shell/` | `shellLaunch()` (which shell/args/env, pure), zsh `ZDOTDIR` wrappers + `deck.zsh`, PowerShell `deck.ps1`, installed to userData |
 | `src/main/pty/` | node-pty sessions, output batching, startup command typed when the line editor is ready |
-| `src/main/projects/` | `projects.json` (userData), scan, `.git/HEAD` branch, dirty counts, native context menu |
+| `src/main/projects/` | `projects.json` (userData: the command, earlier commands, the default it was written with), scan, `.git/HEAD` branch, dirty counts, native context menu |
 | `src/main/git/` | the git runner (the only way Deck runs git), header summary, merge target, graph log, commit details, watcher + poll probe, merge-target overrides, `git:*` subscriptions |
 | `src/main/claude/` | session-log locator, incremental tail (with each line's place), the parser (TS port of `claude_activity_pane.py`), status rules, sub-agent steps, `claude:*` subscriptions, images (`images.ts`: formats, sizes, ids, lookups; `pixels.ts`: thumbnails and full images read again from the log), the tabs' Claude status (`presence.ts`: presence files matched to tabs through `ps`; `presence-ipc.ts`) |
 | `src/main/clipboard/` | reads the clipboard (files, text, images; concealed copies skipped), decides what the card offers, saves pasted images for Claude |
@@ -102,6 +108,13 @@ Things that aren't obvious from the code:
 - The tab's command is typed when zsh's line editor turns on bracketed paste
   (`ESC[?2004h`) after the prompt mark. Typing at the mark echoed it twice, and
   zsh gets no blind timeout because it would type into oh-my-zsh's update question.
+- The Projects command: `projects.json` records `defaultCommand`, the default it was written with
+  (absent: 0.6.0's `…claude-opus-5-5…`), and a command still equal to it moves to a new default once,
+  as the file is read, the old one going to the top of `commandHistory`. A fixed list of old defaults
+  would move a command picked back from the history again at every start. Bumping the default is a
+  one-line change to `DEFAULT_COMMAND`. The command field saves on blur, except a blur while
+  `document.hasFocus()` is false (another app came to the front; checked 2026-12-29 with
+  `app.hide()`), so a half-typed command never runs.
 - node-pty 1.1.0 publishes its macOS `spawn-helper` without the execute bit;
   `scripts/postinstall.mjs` fixes it, or every spawn fails with `posix_spawnp failed`.
 - PowerShell loads the hook as `try { . 'deck.ps1' } catch {}`, not with

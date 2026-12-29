@@ -25,9 +25,12 @@ Side panels are resizable and collapsible per tab and remember their width.
   (`/Volumes/wyobi`, `~/Development` on Mac), newest activity first.
 - Shows name, branch, dirty state, last activity, "open" marker.
 - Double-click → new tab in that folder running the configured command
-  (default `claude --effort max --model claude-opus-5-5 --remote-control`).
+  (default `claude --effort max --model claude-opus-5-6 --remote-control`).
   Context menu: open shell only, pin/unpin, reveal in Finder/Explorer, copy path.
-- Filter box; settings for command, scan roots, depth.
+- The command is edited in place under the title, with the last 10 commands it
+  replaced listed under it while editing; a command still at Deck's default
+  follows a new default.
+- Filter box; settings for command, earlier commands, scan roots, depth.
 
 **Terminal tab**
 - xterm.js with WebGL renderer, Unicode 11 widths, search, links, 50k scrollback.

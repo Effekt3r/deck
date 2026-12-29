@@ -54,6 +54,13 @@ Install the latest draft or release from GitHub (`Deck-<version>-win-x64.exe`).
 
 15. Double-click a repo in Projects: the tab runs the configured Claude command,
     and the Claude panel appears on the right once Claude starts.
+15a. Click the command under the Projects title: a teal field with **Earlier commands** under it.
+    Change the model, press Enter, and double-click a repo: the tab runs the new command, and the
+    old one is at the top of the list the next time you click. Esc puts the command back; a click
+    elsewhere saves.
+15b. Click the command, press ↓: the field shows the newest earlier command; ↑ brings back what was
+    there; Enter saves it. Start typing, Alt+Tab to another app and back: still editing, nothing
+    saved yet.
 16. Give Claude a small task: the status goes working → running a tool → idle /
     waiting, and the feed shows the prompt, tool calls and reply as they happen.
 17. Ctrl+Shift+A hides and shows the panel; the ▾ next to the session title

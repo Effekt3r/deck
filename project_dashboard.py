@@ -28,7 +28,7 @@ from git_graph_pane import (IS_WIN, Keys, bold, clip, cyan, dim, enable_windows_
 HERE = os.path.dirname(os.path.abspath(__file__))
 CONFIG = os.path.join(HERE, "projects.json")
 DEFAULT = {
-    "command": "claude --effort max --model claude-opus-5-5 --remote-control",
+    "command": "claude --effort max --model claude-opus-5-6 --remote-control",
     "pinned": [],
     "scan": ["/Volumes/wyobi", "~/Development"] if not IS_WIN else ["~/Development"],
     "depth": 2,
