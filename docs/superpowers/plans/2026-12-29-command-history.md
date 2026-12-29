@@ -1073,3 +1073,201 @@ A whole-branch review found no Critical or Important issues; these Minor ones we
   history and both IPC calls; `saveConfig` keeps a file that doesn't parse as `projects.json.broken`.
 - **Tests:** IPC end to end for the one-time move and a pin; control characters; `.broken`.
 - **Errors** in Settings and the list go through `errorText`.
+
+---
+
+# Part 2: Claude Code updated for a new default model
+
+**Goal:** the first Claude tab whose command names Deck's default model types `claude update; ` before the command, once per default model on a machine (spec: "Claude Code updated for a new default model").
+
+**Architecture:** `DEFAULT_COMMAND` is built from `DEFAULT_MODEL`. A pure `claude-update.ts` decides the text (`claudeCommand`) and keeps `claude-update.json` in userData (the model Claude Code was last updated for). A new IPC call, `projects:claude-command`, runs through the config queue, records the model when it adds the update, and returns the text. `App.tsx`'s `openProject` types that text.
+
+### Task 8: `DEFAULT_MODEL` and `claude-update.ts`
+
+**Files:**
+- Modify: `src/main/projects/config.ts:6` (`DEFAULT_COMMAND`)
+- Create: `src/main/projects/claude-update.ts`
+- Test: `src/main/projects/claude-update.test.ts`
+
+- [ ] **Step 1: Write the failing test** (`claude-update.test.ts`)
+
+```ts
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, describe, expect, it } from 'vitest'
+import { claudeCommand, namesModel, readUpdatedFor, recordUpdatedFor } from './claude-update'
+import { DEFAULT_COMMAND, DEFAULT_MODEL } from './config'
+
+const dir = mkdtempSync(join(tmpdir(), 'deck-claude-update-'))
+afterAll(() => rmSync(dir, { recursive: true, force: true }))
+
+describe('the Claude Code update', () => {
+  it("Deck's default command names its default model", () => {
+    expect(namesModel(DEFAULT_COMMAND, DEFAULT_MODEL)).toBe(true)
+  })
+  it('names a model only as a whole word', () => {
+    expect(namesModel('claude --model claude-opus-5-6', 'claude-opus-5-6')).toBe(true)
+    expect(namesModel('claude --model=claude-opus-5-6 -c', 'claude-opus-5-6')).toBe(true)
+    expect(namesModel('claude --model claude-opus-5-6-preview', 'claude-opus-5-6')).toBe(false)
+    expect(namesModel('claude --model xclaude-opus-5-6', 'claude-opus-5-6')).toBe(false)
+    expect(namesModel('claude --model claude-opus-5-5', 'claude-opus-5-6')).toBe(false)
+  })
+  it('puts the update first for the default model until it was done', () => {
+    expect(claudeCommand(DEFAULT_COMMAND, null)).toEqual({ text: `claude update; ${DEFAULT_COMMAND}`, update: true })
+    expect(claudeCommand(DEFAULT_COMMAND, 'claude-opus-5-5')).toEqual({ text: `claude update; ${DEFAULT_COMMAND}`, update: true })
+    expect(claudeCommand(DEFAULT_COMMAND, DEFAULT_MODEL)).toEqual({ text: DEFAULT_COMMAND, update: false })
+  })
+  it('leaves another model, or none, alone', () => {
+    expect(claudeCommand('claude --model claude-opus-5-5', null).update).toBe(false)
+    expect(claudeCommand('claude', null)).toEqual({ text: 'claude', update: false })
+  })
+  it('reads a missing or broken record as not updated, and records', async () => {
+    const f = join(dir, 'claude-update.json')
+    expect(await readUpdatedFor(f)).toBeNull()
+    writeFileSync(f, '{ nope')
+    expect(await readUpdatedFor(f)).toBeNull()
+    await recordUpdatedFor(f, DEFAULT_MODEL)
+    expect(await readUpdatedFor(f)).toBe(DEFAULT_MODEL)
+    expect(JSON.parse(readFileSync(f, 'utf8'))).toMatchObject({ model: DEFAULT_MODEL })
+  })
+})
+```
+
+- [ ] **Step 2: Run it to see it fail**
+
+Run: `npx vitest run src/main/projects/claude-update.test.ts`
+Expected: FAIL: `./claude-update` doesn't exist.
+
+- [ ] **Step 3: Implement**
+
+`config.ts`, replacing the `DEFAULT_COMMAND` line:
+
+```ts
+/** The model in Deck's default command. Bumping it is a release's one-line change, and every Deck whose
+ *  Claude command names it then runs `claude update` once in its next Claude tab (claude-update.ts). */
+export const DEFAULT_MODEL = 'claude-opus-5-6'
+export const DEFAULT_COMMAND = `claude --effort max --model ${DEFAULT_MODEL} --remote-control`
+```
+
+`claude-update.ts`:
+
+```ts
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { dirname } from 'node:path'
+import { DEFAULT_MODEL } from './config'
+
+/** Typed before a Claude tab's command once per default model: Claude Code installs a newer version if
+ *  there is one (a new model may need it) and does nothing when it's current. `;`, not `&&`: Claude
+ *  starts even when the update fails (offline, a Homebrew install), and Windows PowerShell 5.1 has no `&&`. */
+const UPDATE = 'claude update; '
+
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/** True when `command` names `model` as a whole word: `--model x` or `--model=x`, not a longer id. */
+export function namesModel(command: string, model: string): boolean {
+  return new RegExp(`(^|[\\s=])${escape(model)}(?=\\s|$)`).test(command)
+}
+
+/** What a Claude tab types: the update first when `command` names Deck's default model and Claude Code
+ *  hasn't been updated for it on this machine (`updatedFor`). */
+export function claudeCommand(command: string, updatedFor: string | null): { text: string; update: boolean } {
+  const update = updatedFor !== DEFAULT_MODEL && namesModel(command, DEFAULT_MODEL)
+  return { text: update ? UPDATE + command : command, update }
+}
+
+/** The default model Claude Code was last updated for here; null when there's none, or the file is
+ *  missing or broken. */
+export async function readUpdatedFor(file: string): Promise<string | null> {
+  try {
+    const data: unknown = JSON.parse(await readFile(file, 'utf8'))
+    const model = typeof data === 'object' && data !== null ? (data as Record<string, unknown>).model : undefined
+    return typeof model === 'string' ? model : null
+  } catch {
+    return null
+  }
+}
+
+/** Written beside the file, then renamed over it, like saveConfig. */
+export async function recordUpdatedFor(file: string, model: string): Promise<void> {
+  await mkdir(dirname(file), { recursive: true })
+  const tmp = `${file}.${process.pid}.tmp`
+  await writeFile(tmp, `${JSON.stringify({ model, at: new Date().toISOString() }, null, 2)}\n`, 'utf8')
+  await rename(tmp, file)
+}
+```
+
+- [ ] **Step 4: Run it to see it pass**
+
+Run: `npx vitest run src/main/projects && npm run typecheck`
+Expected: PASS; no type errors.
+
+- [ ] **Step 5: Commit** (`Projects: DEFAULT_MODEL, and when a Claude tab updates Claude Code first`)
+
+### Task 9: `projects:claude-command`, wired to the tabs
+
+**Files:**
+- Modify: `src/shared/channels.ts`, `src/shared/types.ts` (`DeckApi.projects`), `src/preload/index.ts`
+- Modify: `src/main/projects/ipc.ts`, `src/main/index.ts:122-127`, `src/renderer/src/App.tsx:123-133`
+- Test: `src/main/projects/ipc.test.ts`
+
+- [ ] **Step 1: Write the failing test**
+
+In `ipc.test.ts`: import `DEFAULT_MODEL` from `./config` and `rmSync`'s already there; add `let updateFile = ''`; in `beforeAll` set `updateFile = join(dir, 'claude-update.json')` and pass `updateFile` to `registerProjectsIpc`; in `beforeEach` also `rmSync(updateFile, { force: true })`. Then:
+
+```ts
+  it('types the update before the default model once, and nothing before another command', async () => {
+    expect(await invoke(IPC.projectsClaudeCommand)).toBe('a')
+    expect(existsSync(updateFile)).toBe(false)
+    writeFileSync(configFile, JSON.stringify(defaultConfig()))
+    expect(await invoke(IPC.projectsClaudeCommand)).toBe(`claude update; ${DEFAULT_COMMAND}`)
+    expect(JSON.parse(readFileSync(updateFile, 'utf8'))).toMatchObject({ model: DEFAULT_MODEL })
+    expect(await invoke(IPC.projectsClaudeCommand)).toBe(DEFAULT_COMMAND)
+  })
+```
+
+- [ ] **Step 2: Run it to see it fail** (`npx vitest run src/main/projects/ipc.test.ts`: the new channel is undefined, so the first expectation gets `undefined`).
+
+- [ ] **Step 3: Implement**
+
+- `channels.ts`: `projectsClaudeCommand: 'projects:claude-command',` after `projectsSetCommand`.
+- `types.ts`, `DeckApi.projects`: `/** What a Claude tab types: the command, with \`claude update; \` first once after Deck's default model changed. */ claudeCommand(): Promise<string>`.
+- `preload/index.ts`: `claudeCommand: () => ipcRenderer.invoke(IPC.projectsClaudeCommand),`.
+- `ipc.ts`: deps gain `updateFile: string`; import `claudeCommand, readUpdatedFor, recordUpdatedFor` from `./claude-update` and `DEFAULT_MODEL` from `./config`; add:
+
+```ts
+  // What a Claude tab types: `claude update; ` first, once per default model (claude-update.ts). A record
+  // that can't be written only means the next tab updates again.
+  ipcMain.handle(IPC.projectsClaudeCommand, () =>
+    serial(async () => {
+      const { text, update } = claudeCommand((await load()).command, await readUpdatedFor(updateFile))
+      if (update) await recordUpdatedFor(updateFile, DEFAULT_MODEL).catch((err) => console.warn('projects: claude-update.json', err))
+      return text
+    }),
+  )
+```
+
+- `index.ts`: `registerProjectsIpc({ configFile: …, updateFile: join(userData, 'claude-update.json'), home: …, importFrom: … })`.
+- `App.tsx`, `openProject`:
+
+```ts
+      // Read when it's used, so a change in Projects applies at once; main puts `claude update; ` first
+      // once after Deck's default model changed (claude-update.ts).
+      const command = action === 'claude' ? await window.deck.projects.claudeCommand().catch(() => undefined) : undefined
+```
+
+- [ ] **Step 4: Run** `npx vitest run src/main/projects && npm run typecheck` — PASS.
+- [ ] **Step 5: Commit** (`Projects: the first Claude tab after the default model changes runs claude update first`)
+
+### Task 10: Docs
+
+- `CLAUDE.md`: the release steps gain "A new default model: change `DEFAULT_MODEL` …"; the Projects command bullet gains the update; the `src/main/projects/` row names `claude-update.json`.
+- `README.md`: the Projects paragraph gains one sentence on the update.
+- `docs/TESTING.md`: 15c.
+- Spec: the Docs list.
+
+Commit (`Docs: Claude Code updated for a new default model; the release step`).
+
+### Task 11: Check in the app
+
+A dev build with its own userData whose `projects.json` holds the default command and no `claude-update.json`: `await window.deck.projects.claudeCommand()` over CDP returns `claude update; <default>`, then `<default>`; `claude-update.json` holds the model. No tab is opened with the update: it would update Claude Code on Franco's Mac.
