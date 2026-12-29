@@ -267,7 +267,11 @@ Things that aren't obvious from the code:
     (measured: about 1 in 300 transitions). Such a file (empty, or not JSON yet) keeps its Claude's last
     state until the next look; a whole file that fails the checks drops it; one file that can't be read
     holds up none of the others; a folder that can't be listed publishes nothing (the last list stays).
-    Watched from the first look that finds the folder, and polled every 2 s.
+    Watched from the first look that finds the folder, and polled every 2 s. A file is read again only
+    when its size or mtime changed: on Windows, whose file times follow a clock that ticks every
+    1–16 ms, two same-size rewrites within one tick (busy and idle are both four letters) show the first
+    until the next write. Tests that rewrite a file at the same size set its mtime (the reused-pid test
+    failed on Windows CI that way, 2026-12-29).
   - **Why Deck draws it:** Claude Code animates its title's ◐/◑ only while its terminal has focus, and
     xterm's focus reporting tells background tabs they have none, so their glyph froze (found
     2026-11-24). Wherever Deck knows a tab's Claude, its name drops Claude's glyph.

@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, rm, symlink, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -252,6 +252,11 @@ describe('PresenceWatch', () => {
     await watch.refresh()
     expect(psRuns()).toBe(1)
     await write(dir, 500, { procStart: 'Wed Nov 25 06:01:36 2026' })
+    // A new Claude under the same pid writes its file later. lstart dates are fixed width, so the file
+    // keeps its size, and on Windows, whose file times follow a clock that ticks every 1–16 ms, two
+    // writes a few ms apart can share an mtime and read as unchanged (CI, 2026-12-29).
+    const later = new Date(Date.now() + 60_000)
+    await utimes(join(dir, '500.json'), later, later)
     await watch.refresh()
     expect(psRuns()).toBe(2)
     watch.stop()
