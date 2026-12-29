@@ -399,8 +399,7 @@ body.resizing-row, body.resizing-row * { cursor: row-resize !important; }
   display: flex;
   flex-direction: column;
   width: max-content;
-  min-width: max(100%, 340px);
-  max-width: min(640px, calc(100vw - 80px));
+  min-width: max(100%, 340px); /* max-width: the room right of the field, set by CommandField */
   padding: 4px;
   background: rgb(28 31 61 / 0.98);
   border: 1px solid var(--line-strong);
