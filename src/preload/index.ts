@@ -35,6 +35,8 @@ const api: DeckApi = {
     status: (paths) => ipcRenderer.invoke(IPC.projectsStatus, paths),
     getConfig: () => ipcRenderer.invoke(IPC.projectsGetConfig),
     setConfig: (config) => ipcRenderer.invoke(IPC.projectsSetConfig, config),
+    setCommand: (command) => ipcRenderer.invoke(IPC.projectsSetCommand, command),
+    claudeCommand: () => ipcRenderer.invoke(IPC.projectsClaudeCommand),
     togglePin: (path) => ipcRenderer.invoke(IPC.projectsTogglePin, path),
     contextMenu: (path) => ipcRenderer.invoke(IPC.projectsContextMenu, path),
   },

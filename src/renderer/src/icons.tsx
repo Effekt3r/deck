@@ -9,6 +9,7 @@ const Svg = ({ size = 14, children }: { size?: number; children: ReactNode }) =>
 )
 
 export const CloseIcon = ({ size }: { size?: number }) => <Svg size={size}><path d="M4 4l8 8M12 4l-8 8" /></Svg>
+export const PencilIcon = () => <Svg size={11}><path d="M10.5 3.5l2 2L6 12H4v-2z" /></Svg>
 export const PlusIcon = ({ size }: { size?: number }) => <Svg size={size}><path d="M8 3v10M3 8h10" /></Svg>
 export const UpIcon = () => <Svg><path d="M4 10l4-4 4 4" /></Svg>
 export const DownIcon = () => <Svg><path d="M4 6l4 4 4-4" /></Svg>

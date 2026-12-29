@@ -4,6 +4,10 @@ import type { Platform } from './types'
  *  bracketed paste, CR is Enter), so no quoting makes a path with them safe to paste. */
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/
 
+/** True when `text` holds a control character, so it can't be typed into a shell as it is (a tab
+ *  completes, a line break runs what follows). */
+export const hasControl = (text: string): boolean => CONTROL.test(text)
+
 /** A path quoted for the shell Deck starts on `platform`: a POSIX shell (zsh, bash; not fish) on
  *  macOS and Linux, PowerShell on Windows. Claude Code reads the same quoting in its prompt: a
  *  pasted, quoted image path becomes an [Image #N] attachment (checked on macOS). null for an

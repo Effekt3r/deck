@@ -1,7 +1,8 @@
 import { BrowserWindow, Menu, clipboard, ipcMain, shell } from 'electron'
 import { IPC } from '@shared/channels'
 import type { ProjectAction } from '@shared/types'
-import { isPinned, loadConfig, normalizeConfig, saveConfig, togglePinned } from './config'
+import type { ClaudeUpdate } from './claude-update'
+import { isCommand, isPinned, loadConfig, normalizeConfig, saveConfig, togglePinned, withHistory } from './config'
 import { scanProjects } from './scan'
 import { projectStatus } from './status'
 
@@ -10,8 +11,15 @@ function folderArg(p: unknown): string {
   return p
 }
 
-export function registerProjectsIpc(deps: { configFile: string; home: string; importFrom: string }): void {
-  const { configFile, home, importFrom } = deps
+/** The message reaches the user as "Couldn't save …: <message>". */
+function commandArg(c: unknown): string {
+  if (typeof c !== 'string' || !c.trim()) throw new TypeError('expected a command')
+  if (!isCommand(c)) throw new Error("a command can't hold control characters, such as a tab")
+  return c
+}
+
+export function registerProjectsIpc(deps: { configFile: string; claudeUpdate: ClaudeUpdate; home: string; importFrom: string }): void {
+  const { configFile, claudeUpdate, home, importFrom } = deps
 
   // One config read or write at a time, so two quick pin toggles can't save over each other.
   let queue: Promise<unknown> = Promise.resolve()
@@ -28,9 +36,24 @@ export function registerProjectsIpc(deps: { configFile: string; home: string; im
     projectStatus(Array.isArray(paths) ? paths.filter((p): p is string => typeof p === 'string') : []),
   )
   ipcMain.handle(IPC.projectsGetConfig, () => serial(load))
-  ipcMain.handle(IPC.projectsSetConfig, (_e, config: unknown) =>
-    serial(() => saveConfig(configFile, normalizeConfig(config))),
-  )
+  // Both keep the command they replace at the top of the earlier commands.
+  ipcMain.handle(IPC.projectsSetConfig, (_e, config: unknown) => {
+    // A blank command means Deck's default (normalizeConfig); one with a control character is refused.
+    const command = typeof config === 'object' && config !== null ? (config as Record<string, unknown>).command : undefined
+    if (typeof command === 'string' && command.trim()) commandArg(command)
+    return serial(async () => saveConfig(configFile, withHistory(await load(), normalizeConfig(config))))
+  })
+  // Only the command, so a stale copy of the rest in the renderer can't undo a pin made meanwhile.
+  ipcMain.handle(IPC.projectsSetCommand, (_e, command: unknown) => {
+    const next = commandArg(command)
+    return serial(async () => {
+      const prev = await load()
+      return saveConfig(configFile, withHistory(prev, { ...prev, command: next }))
+    })
+  })
+  // What a Claude tab types: `claude update; ` first while Deck's default model hasn't replied here, at
+  // most once per start (claude-update.ts). In the queue, so two quick double-clicks get one update.
+  ipcMain.handle(IPC.projectsClaudeCommand, () => serial(async () => claudeUpdate.command((await load()).command)))
   ipcMain.handle(IPC.projectsTogglePin, (_e, path: unknown) => togglePin(folderArg(path)))
 
   ipcMain.handle(IPC.projectsContextMenu, async (event, arg: unknown): Promise<ProjectAction | null> => {

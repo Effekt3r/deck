@@ -18,6 +18,7 @@ import { socketDirFor } from './devices/ios/simulator-io'
 import { registerGitIpc } from './git/ipc'
 import { folderFromArgv } from './open-args'
 import { denyMedia } from './permissions'
+import { createClaudeUpdate } from './projects/claude-update'
 import { registerProjectsIpc } from './projects/ipc'
 import { PtyManager } from './pty/manager'
 import { installShellIntegration } from './shell/install'
@@ -119,8 +120,12 @@ async function start(): Promise<void> {
     for (const folder of pendingFolders.splice(0)) send(IPC.appOpenFolder, folder)
   })
 
+  // Claude Code updated for Deck's default model (projects/claude-update.ts): put before a Claude tab's
+  // command until a Claude panel sees that model reply.
+  const claudeUpdate = createClaudeUpdate(join(userData, 'claude-update.json'))
   registerProjectsIpc({
     configFile: join(userData, 'projects.json'),
+    claudeUpdate,
     home: homedir(),
     // First run takes over the WezTerm prototype's dashboard settings.
     importFrom: join(homedir(), '.config', 'wezterm', 'projects.json'),
@@ -140,7 +145,7 @@ async function start(): Promise<void> {
     platform: process.platform as Platform,
   })
   // The Claude panel's viewer opens copies of Claude's images from the same temp folder.
-  registerClaudeIpc({ saveImage: (bytes, ext) => clip.saveImage(bytes, ext, 'image') })
+  registerClaudeIpc({ saveImage: (bytes, ext) => clip.saveImage(bytes, ext, 'image'), onModel: (model) => claudeUpdate.replied(model) })
   // The tabs' Claude status: Claude Code's presence files, matched to the tabs' shells.
   const presence = registerPresenceIpc({ shells: () => ptys.shells(), platform: process.platform })
   const attention = registerAttention(process.platform)

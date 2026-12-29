@@ -22,7 +22,7 @@ app by Effekt Studios**. Franco keeps using Claude Code in a terminal, but wants
    tool calls, sub-agents and their current step, to-do list, status, context size.
 4. **Projects dashboard** — quick access to folders; **double-click a folder** to
    open a new tab there and run:
-   `claude --effort max --model claude-opus-5-5 --remote-control`
+   `claude --effort max --model claude-opus-5-6 --remote-control`
    (the command is configurable).
 
 Name is **Deck** (not "Claude …" — Anthropic trademark; don't put "Claude" in the
@@ -77,6 +77,12 @@ picked or stopped it, for an emulator or simulator that isn't running. Checked i
 throwaway simulator in a private set and a throwaway AVD (2026-11-26, both deleted after); Windows not
 at all (Device panel › Starting and stopping).
 
+The Projects command (spec `…/2026-12-29-command-history-design.md`, plan
+`docs/superpowers/plans/2026-12-29-command-history.md`, built 2026-12-29): edited in place under the
+Projects title, with the commands it replaced (10) under it while editing and in Settings; Opus 5.6 the
+default. Checked in a dev build with its own userData (2026-12-29); Windows to test (`docs/TESTING.md`
+15a–15b).
+
 | Path | Role |
 |---|---|
 | `src/shared/` | `DeckApi` IPC contract (`types.ts`), channel names, `quote.ts` (shell quoting, and `quoteImagePath` for Claude Code's image paths; used by main and the renderer), `claude-images.ts` (why the Claude panel can't show an image: the reasons main answers) and `hid.ts` (a simulator's named keys as USB HID usages); the only thing main and renderer share |
@@ -84,7 +90,7 @@ at all (Device panel › Starting and stopping).
 | `src/main/index.ts` | lifecycle, single instance + `--open <folder>`, IPC wiring, the iPhone helper's path; `window.ts`, `menu.ts` (platform shortcuts → `MenuCommand`), `permissions.ts` (the page never gets the camera, the microphone or the screen) |
 | `src/main/shell/` | `shellLaunch()` (which shell/args/env, pure), zsh `ZDOTDIR` wrappers + `deck.zsh`, PowerShell `deck.ps1`, installed to userData |
 | `src/main/pty/` | node-pty sessions, output batching, startup command typed when the line editor is ready |
-| `src/main/projects/` | `projects.json` (userData), scan, `.git/HEAD` branch, dirty counts, native context menu |
+| `src/main/projects/` | `projects.json` (userData: the command, earlier commands, the default it was written with), `claude-update.json` (the default model seen replying here), scan, `.git/HEAD` branch, dirty counts, native context menu |
 | `src/main/git/` | the git runner (the only way Deck runs git), header summary, merge target, graph log, commit details, watcher + poll probe, merge-target overrides, `git:*` subscriptions |
 | `src/main/claude/` | session-log locator, incremental tail (with each line's place), the parser (TS port of `claude_activity_pane.py`), status rules, sub-agent steps, `claude:*` subscriptions, images (`images.ts`: formats, sizes, ids, lookups; `pixels.ts`: thumbnails and full images read again from the log), the tabs' Claude status (`presence.ts`: presence files matched to tabs through `ps`; `presence-ipc.ts`) |
 | `src/main/clipboard/` | reads the clipboard (files, text, images; concealed copies skipped), decides what the card offers, saves pasted images for Claude |
@@ -102,6 +108,21 @@ Things that aren't obvious from the code:
 - The tab's command is typed when zsh's line editor turns on bracketed paste
   (`ESC[?2004h`) after the prompt mark. Typing at the mark echoed it twice, and
   zsh gets no blind timeout because it would type into oh-my-zsh's update question.
+- The Projects command: `projects.json` records `defaultCommand`, the default it was written with
+  (absent: 0.6.0's `…claude-opus-5-5…`), and a command still equal to it moves to a new default once,
+  as the file is read, the old one going to the top of `commandHistory`. A fixed list of old defaults
+  would move a command picked back from the history again at every start. Bumping the default is a
+  one-line change to `DEFAULT_COMMAND`. The command field saves on blur, except a blur while
+  `document.hasFocus()` is false (another app came to the front; checked 2026-12-29 with
+  `app.hide()`), so a half-typed command never runs. A command (or earlier command) can't hold
+  control characters: it's typed into the shell as it is, where a pasted tab would complete. A
+  `projects.json` that doesn't parse is kept as `projects.json.broken` before a save replaces it.
+  A Claude tab whose command names `DEFAULT_MODEL` types `claude update; ` first, at most once per Deck
+  start, until a Claude panel sees that model reply (the Claude IPC's `onModel`; recorded in
+  `claude-update.json`). An update lost or failed before any such reply is tried again at the next start.
+  An old Claude Code's reply counts too, since 2.1.283 passes `--model` to the API unchecked: if it still
+  reaches the model, the updates end. Claude Code's own updates were off on Franco's Mac
+  (`"autoUpdates": false` in `~/.claude.json`).
 - node-pty 1.1.0 publishes its macOS `spawn-helper` without the execute bit;
   `scripts/postinstall.mjs` fixes it, or every spawn fails with `posix_spawnp failed`.
 - PowerShell loads the hook as `try { . 'deck.ps1' } catch {}`, not with
@@ -252,7 +273,11 @@ Things that aren't obvious from the code:
     (measured: about 1 in 300 transitions). Such a file (empty, or not JSON yet) keeps its Claude's last
     state until the next look; a whole file that fails the checks drops it; one file that can't be read
     holds up none of the others; a folder that can't be listed publishes nothing (the last list stays).
-    Watched from the first look that finds the folder, and polled every 2 s.
+    Watched from the first look that finds the folder, and polled every 2 s. A file is read again only
+    when its size or mtime changed: on Windows, whose file times follow a clock that ticks every
+    1–16 ms, two same-size rewrites within one tick (busy and idle are both four letters) show the first
+    until the next write. Tests that rewrite a file at the same size set its mtime (the reused-pid test
+    failed on Windows CI that way, 2026-12-29).
   - **Why Deck draws it:** Claude Code animates its title's ◐/◑ only while its terminal has focus, and
     xterm's focus reporting tells background tabs they have none, so their glyph froze (found
     2026-11-24). Wherever Deck knows a tab's Claude, its name drops Claude's glyph.
@@ -1255,6 +1280,10 @@ excludes every `build` folder.
    accessible by integration"; seen 2026-10-31), so the run fails at the end.
    A Keychain-exported `.p12` uses old ciphers: OpenSSL 3 reads it only with
    `openssl pkcs12 -legacy`.
+   **A new default model:** change `DEFAULT_MODEL` in `src/main/projects/config.ts` (and the docs
+   that quote the default command), and only once npm's `latest` Claude Code knows the model. Every
+   Deck whose Claude command names it then types `claude update; ` before a Claude tab's command,
+   once per start, until it sees the model reply (`claude-update.ts`).
 5. Device panel: step 1 (Android) built 2026-11-03/04 and checked with two phones on macOS; step 2
    (simulators, idb-companion) built 2026-11-10; step 3 (iPhones, a Swift helper on CoreMediaIO)
    built 2026-11-11/12. Next: the check with Franco's iPhone (the step 3 plan's Task 12, then
@@ -1280,7 +1309,6 @@ Deferred from the M1 review (`3f9feb6` fixed the important ones):
   - Async `stat` in IPC.
   - Reload the window after a renderer crash.
 - **Projects:**
-  - An invalid `projects.json` is replaced by defaults on the next save (keep a backup).
   - The scan has no concurrency limit and refreshes can overlap.
   - Reftable repos show `.invalid` as the branch.
 - **Renderer:** route pty events from one listener; memoize `ProjectsView`. Decide
@@ -1312,7 +1340,8 @@ Deferred from the M1 review (`3f9feb6` fixed the important ones):
   - **Windows:** a repo path with non-ASCII characters may hit the PowerShell
     code-page issue above as "Not a git repository".
 - **Device panel follow-ups** (from the step 1 review):
-  - A `devices.json` that can't be parsed is replaced at the next pick, like `projects.json` above.
+  - A `devices.json` that can't be parsed is replaced at the next pick (`projects.json` keeps such a file as
+    `projects.json.broken`).
   - CI downloads scrcpy's server on every run; cache it keyed on `resources/scrcpy-server.json`.
     Node's `fetch` ignores `HTTPS_PROXY`, so behind a proxy the install-time download fails.
   - A dev build without the server retries for about 8 s before it says so; a missing server could
@@ -1376,7 +1405,8 @@ that writes to a file. The dev app runs as process "Electron", the packaged one 
 installed Deck running, a dev launch hands its arguments (`--open` too) to it and quits.
 Give the dev build its own folder instead of quitting Franco's Deck:
 `npx electron-vite dev --remoteDebuggingPort 9333 --inspect 9229 -- --user-data-dir=<dir>`,
-and pass the same `--user-data-dir` to a second launch with `--open`. `--inspect` exposes
+and pass the same `--user-data-dir` to a second launch with `--open`. A fresh `--user-data-dir` has no
+`claude-update.json`, so its first Claude tab with the default command runs a real `claude update`. `--inspect` exposes
 the main process (evaluate through `process.mainModule.require`, since `require` isn't a
 global there). Hide, show or quit the dev build from there:
 `process.mainModule.require('electron').BrowserWindow.getAllWindows()[0].hide()`, `.showInactive()`,

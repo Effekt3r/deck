@@ -351,19 +351,86 @@ body.resizing-row, body.resizing-row * { cursor: row-resize !important; }
   color: var(--muted);
   font-size: 12px;
 }
-.projects-command code {
+.projects-command-label { flex: none; white-space: nowrap; }
+.projects-command-error { margin: 5px 0 0; color: var(--red); font-size: 11.5px; overflow-wrap: anywhere; }
+
+/* The command: the old chip's look on a wrapper, around a borderless input sized to its text. */
+.command { position: relative; display: flex; min-width: 0; }
+.command-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  padding: 2px 8px;
+  padding: 2px 6px 2px 8px;
   color: var(--text);
   background: var(--field);
   border: 1px solid var(--line);
   border-radius: 5px;
   font: 11.5px var(--font-mono);
+  cursor: text;
 }
-.projects-command code::before { content: '›'; margin-right: 6px; color: var(--amber); font-weight: 700; }
+.command-field:hover { border-color: var(--line-strong); }
+.command-field:focus-within { color: var(--ink); border-color: var(--teal); box-shadow: 0 0 0 3px rgb(61 220 193 / 0.14); }
+.command-prompt { flex: none; color: var(--amber); font-weight: 700; }
+.command-input {
+  flex: 0 1 auto;
+  min-width: 2ch;
+  field-sizing: content;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-overflow: ellipsis;
+  outline: none;
+}
+.command-input::placeholder { color: var(--faint); }
+.command-pencil { flex: none; display: flex; color: var(--faint); }
+.command-field:hover .command-pencil { color: var(--muted); }
+.command-field:focus-within .command-pencil { display: none; }
+
+/* Earlier commands, under the field while editing: the merge-target menu's look. */
+.command-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  width: max-content;
+  min-width: max(100%, 340px); /* max-width: the room right of the field, set by CommandField */
+  padding: 4px;
+  background: rgb(28 31 61 / 0.98);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  box-shadow: 0 14px 40px rgb(3 4 12 / 0.55);
+  color: var(--text);
+  font-size: 12px;
+}
+.cmd-title { padding: 5px 8px 6px; color: var(--muted); font-size: 11px; }
+.cmd-item {
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+  font: 11.5px/26px var(--font-mono);
+}
+.cmd-item:hover, .cmd-item.cursor { background: #2a2f5a; color: var(--ink); }
+.cmd-note { padding: 2px 8px 8px; color: var(--faint); font-size: 11.5px; }
+.cmd-keys {
+  display: flex;
+  gap: 14px;
+  margin-top: 4px;
+  padding: 6px 8px 3px;
+  border-top: 1px solid var(--line);
+  color: var(--faint);
+  font-size: 11px;
+}
+.cmd-keys kbd { margin-right: 4px; }
 
 .projects-tools { flex: none; display: flex; align-items: center; gap: 8px; }
 .filter {

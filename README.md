@@ -125,7 +125,11 @@ One terminal app, many tabs. Each tab opened in a git repo becomes:
 
 Tab 1 is the **⌂ Projects** dashboard: double-click a folder (or Enter) to open
 it in a new tab and run the command in `projects.json`
-(default `claude --effort max --model claude-opus-5-5 --remote-control`).
+(default `claude --effort max --model claude-opus-5-6 --remote-control`).
+In Deck, click the command under the title to change it; the commands it
+replaced are listed under it while you edit, a click away.
+When Deck's default model changes, Claude tabs run `claude update` first (the
+first tab of each start) until the model has replied, so Claude Code knows it.
 
 ## Install
 

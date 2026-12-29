@@ -4,6 +4,8 @@ export type Platform = 'darwin' | 'win32' | 'linux'
 export interface ProjectsConfig {
   /** Typed into a new tab opened with "Claude", e.g. `claude --effort max …`. */
   command: string
+  /** Commands it replaced, newest first: at most 10, each once, never `command` itself. */
+  commandHistory: string[]
   /** Folders always listed first, in this order (absolute or `~/…`). */
   pinned: string[]
   /** Folders whose sub-folders and git repos are listed. */
@@ -460,6 +462,11 @@ export interface DeckApi {
     status(paths: string[]): Promise<ProjectStatus[]>
     getConfig(): Promise<ProjectsConfig>
     setConfig(config: ProjectsConfig): Promise<ProjectsConfig>
+    /** Sets only the command; the one it replaces goes to the top of the earlier commands. */
+    setCommand(command: string): Promise<ProjectsConfig>
+    /** What a Claude tab types: the command, with `claude update; ` first while Deck's default model hasn't
+     *  replied on this machine (at most once per start). */
+    claudeCommand(): Promise<string>
     togglePin(path: string): Promise<ProjectsConfig>
     /** Native context menu. Pin, reveal and copy are handled in main; open choices come back. */
     contextMenu(path: string): Promise<ProjectAction | null>

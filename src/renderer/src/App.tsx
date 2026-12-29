@@ -122,10 +122,9 @@ export function App() {
 
   const openProject = useCallback(
     async (path: string, action: ProjectAction) => {
-      // Read the command when it's used, so a Settings change applies at once.
-      const command = action === 'claude'
-        ? await window.deck.projects.getConfig().then((c) => c.command, () => undefined)
-        : undefined
+      // Read when it's used, so a change in Projects applies at once; main puts `claude update; ` first
+      // while Deck's default model hasn't replied here (claude-update.ts).
+      const command = action === 'claude' ? await window.deck.projects.claudeCommand().catch(() => undefined) : undefined
       open(path, command)
     },
     [open],

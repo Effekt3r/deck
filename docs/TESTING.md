@@ -54,6 +54,22 @@ Install the latest draft or release from GitHub (`Deck-<version>-win-x64.exe`).
 
 15. Double-click a repo in Projects: the tab runs the configured Claude command,
     and the Claude panel appears on the right once Claude starts.
+15a. Click the command under the Projects title: a teal field with **Earlier commands** under it.
+    Change the model, press Enter, and double-click a repo: the tab runs the new command, and the
+    old one is at the top of the list the next time you click. Esc puts the command back; a click
+    elsewhere saves.
+15b. Click the command, press ↓: the field shows the newest earlier command; ↑ brings back what was
+    there; Enter saves it. A click on an entry saves it too. Start typing, Alt+Tab to another app
+    and back: still editing, nothing saved yet. Start typing, press Ctrl+Tab: the edit is saved as
+    the next tab comes up.
+15c. On a PC where Deck's default model hasn't replied yet (no `claude-update.json` in Deck's userData,
+    `%APPDATA%\Deck`), double-click a repo: the tab types `claude update; claude …`, Claude Code updates
+    (or says it's current), then Claude starts. Double-click another: no update in this run. Quit Deck
+    before Claude replies and open it again: the first Claude tab updates again. Once Claude has replied
+    (the Claude panel shows it), quit and reopen: no update. Deck uses pwsh 7 whenever it's on PATH, so
+    Windows PowerShell 5.1 needs a PC without it; delete `claude-update.json` between the two. Delete
+    `claude-update.json`, open a second project while the first tab updates (the update may fail with
+    "claude.exe is in use"), and quit before either Claude replies: the next start updates again.
 16. Give Claude a small task: the status goes working → running a tool → idle /
     waiting, and the feed shows the prompt, tool calls and reply as they happen.
 17. Ctrl+Shift+A hides and shows the panel; the ▾ next to the session title

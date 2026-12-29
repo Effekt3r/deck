@@ -37,6 +37,9 @@ export interface ClaudeIpcOptions {
   saveImage?(bytes: Uint8Array, ext: TempImageExt): Promise<string>
   /** Opens a file in its default app: '' when it did, else why not (shell.openPath). */
   openPath?(path: string): Promise<string>
+  /** The model of a followed session's latest reply, with each snapshot that has one: Deck's default
+   *  model replying tells the Claude Code update it's done (projects/claude-update.ts). */
+  onModel?(model: string): void
 }
 
 /** `claude:*` handlers. Read-only: Deck never writes to Claude's files. Images are read again from
@@ -53,6 +56,17 @@ export function registerClaudeIpc(opts: ClaudeIpcOptions = {}): void {
     now: Date.now,
   })
   const pixels = new ImagePixels()
+
+  /** Tells `onModel` the model of a snapshot's latest reply, after the snapshot went out: a throw there
+   *  must not cost a push or an answer. */
+  const tellModel = (snapshot: ClaudeSnapshot | null) => {
+    if (!snapshot?.session.model) return
+    try {
+      opts.onModel?.(snapshot.session.model)
+    } catch (err) {
+      console.warn('claude: onModel', err)
+    }
+  }
 
   const seen = new Set<number>()
   const client = (wc: WebContents): Client => {
@@ -71,12 +85,18 @@ export function registerClaudeIpc(opts: ClaudeIpcOptions = {}): void {
       id,
       send: (folder, snapshot) => {
         if (!wc.isDestroyed()) wc.send(IPC.claudeUpdate, folder, snapshot)
+        tellModel(snapshot)
       },
     }
   }
 
   ipcMain.handle(IPC.claudeSubscribe, (e, folder: unknown, resume: unknown): Promise<ClaudeSnapshot | null> | null =>
-    isFolder(folder) ? hub.subscribe(client(e.sender), folder, resumeOf(resume)).catch(() => null) : null)
+    isFolder(folder)
+      ? hub.subscribe(client(e.sender), folder, resumeOf(resume)).then((snapshot) => {
+          tellModel(snapshot)
+          return snapshot
+        }).catch(() => null)
+      : null)
   // An `on` listener that throws shows an error dialog, so this one only acts on valid arguments.
   ipcMain.on(IPC.claudeUnsubscribe, (e, folder: unknown) => {
     if (isFolder(folder)) hub.unsubscribe(e.sender.id, folder)
