@@ -4,6 +4,33 @@ Each version's section becomes the notes of its GitHub release
 (`.github/workflows/release.yml`), so write it for the people installing Deck.
 Headings are `## <version> — <date>`, with the version as in `package.json`.
 
+## 0.7.0 — 2026-12-30
+
+Change the command a double-click runs right in the Projects tab, and start Claude on Opus 5.6.
+
+- **Edit the command in place:** click the command under the Projects title to change it. **Enter**
+  saves and **Esc** cancels; clicking elsewhere, **Tab** or switching Deck tabs saves too, so what
+  it shows is what a double-click runs. Switching to another app leaves the edit open rather than
+  saving it.
+- **Earlier commands:** while you edit, the commands it replaced (10 at most, newest first) show
+  under it. **↑** and **↓** step through them as a shell's history does, and a click on one makes
+  it the command. **Settings** has an **Earlier commands** box for tidying the list.
+- **Opus 5.6 by default:** Deck's default command is now
+  `claude --effort max --model claude-opus-5-6 --remote-control`. If yours was still the old
+  default, it moves to the new one once, with the Opus 5.5 command kept in Earlier commands. A
+  command you changed stays as it is, and so does the Opus 5.5 command if you pick it back.
+- **Claude Code updated for it:** until Deck has seen Opus 5.6 reply, the first project you open
+  after Deck starts runs `claude update` before Claude, so Claude Code is up to date for the new
+  model. It runs in the tab, where you see what it does, and Claude starts even if the update
+  fails. Only Deck's default model does this; a model you choose yourself never starts an update.
+- **Safer `projects.json`:** a command can't hold control characters (a pasted tab, say), and a
+  `projects.json` Deck can't read is kept as `projects.json.broken` rather than overwritten.
+- **Windows:** the new features are untested there.
+
+**Updating from 0.6.0:** quit Deck (your tabs close), open the new `.dmg` and drag Deck to
+Applications, replacing the old one. Windows: the installer is still unsigned; choose
+**More info → Run anyway**.
+
 ## 0.6.0 — 2026-11-30
 
 See which tab's Claude needs you, start your emulators and simulators from Deck, and see your
